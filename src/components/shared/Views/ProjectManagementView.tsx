@@ -255,11 +255,6 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
   }
 
   const statusCount = (status: ProjectStatus) => projects.filter((project) => project.status === status).length
-  const taskStatusCounts = {
-    todo: tasks.filter((task) => task.status === "todo").length,
-    inProgress: tasks.filter((task) => task.status === "in_progress").length,
-    done: tasks.filter((task) => task.status === "done").length,
-  }
   const projectStatusCounts = PROJECT_STATUSES.map((status) => ({ ...status, count: statusCount(status.value) }))
   const projectStatusTotal = projectStatusCounts.reduce((sum, item) => sum + item.count, 0)
   const taskColumns: { status: TaskStatus; title: string }[] = [
