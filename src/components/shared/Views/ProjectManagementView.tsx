@@ -305,7 +305,13 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
     x: 24 + (index / (cumulativeTrend.length - 1)) * 432,
     y: 126 - (point.count / trendMax) * 96,
   }))
-  const trendLine = trendPoints.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ")
+  const trendLine = trendPoints.reduce((path, point, index) => {
+    if (index === 0) return `M ${point.x} ${point.y}`
+    const previous = trendPoints[index - 1]
+    const midpoint = (previous.x + point.x) / 2
+    return `${path} C ${midpoint} ${previous.y}, ${midpoint} ${point.y}, ${point.x} ${point.y}`
+  }, "")
+  const trendArea = `${trendLine} L ${trendPoints[trendPoints.length - 1]?.x ?? 456} 132 L ${trendPoints[0]?.x ?? 24} 132 Z`
   const taskColumns: { status: TaskStatus; title: string }[] = [
     { status: "todo", title: "To do" }, { status: "in_progress", title: "In progress" }, { status: "done", title: "Done" },
   ]
@@ -420,26 +426,36 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
               </div>
             </div>
             <div className="rounded-2xl border border-border/60 bg-card/70 p-4 sm:p-5">
-              <div className="mb-3 flex items-start justify-between gap-3">
-                <div><h2 className="text-sm font-semibold">Task progression</h2><p className="mt-1 text-xs text-muted-foreground">Cumulative tasks completed · last 14 days</p></div>
-                <span className="rounded-lg bg-muted/50 px-2 py-1 text-[10px] text-muted-foreground">Daily</span>
+              <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold">Task progression</h2>
+                  <p className="mt-1 text-xs text-muted-foreground">Cumulative tasks completed over the last 14 days</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xl font-semibold tabular-nums">{activeTrendPoint?.count ?? cumulativeTrend[cumulativeTrend.length - 1]?.count ?? 0}</p>
+                  <p className="text-[10px] text-muted-foreground">{activeTrendPoint?.label ?? "Total completed"}</p>
+                </div>
               </div>
-              <svg viewBox="0 0 480 164" className="h-36 w-full overflow-visible" role="img" aria-label="Line chart showing completed tasks per day over the last 14 days">
-                {[0, 1, 2, 3].map((step) => {
-                  const y = 126 - step * 32
-                  return <g key={step}><line x1="24" y1={y} x2="456" y2={y} stroke="currentColor" strokeOpacity=".10" strokeDasharray="3 5" /><text x="16" y={y + 3} textAnchor="end" fontSize="9" fill="currentColor" opacity=".5">{Math.round((trendMax * step) / 3)}</text></g>
-                })}
-                <path d={trendLine} fill="none" stroke="currentColor" strokeOpacity="0.9" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-                {trendPoints.map((point) => <g key={point.key}>
-                  <circle cx={point.x} cy={point.y} r={activeTrendPoint?.label === point.label ? "7" : "4"} fill="hsl(var(--card))" stroke="currentColor" strokeWidth="2.5" className="cursor-crosshair transition-all" tabIndex={0} role="button" aria-label={`${point.label}: ${point.count} cumulative tasks completed`} onMouseEnter={() => setActiveTrendPoint(point)} onMouseLeave={() => setActiveTrendPoint(null)} onFocus={() => setActiveTrendPoint(point)} onBlur={() => setActiveTrendPoint(null)} />
-                </g>)}
-                {activeTrendPoint && <g pointerEvents="none">
-                  <line x1={activeTrendPoint.x} y1="20" x2={activeTrendPoint.x} y2="126" stroke="currentColor" strokeOpacity=".25" strokeDasharray="3 3" />
-                  <rect x={Math.max(26, Math.min(374, activeTrendPoint.x - 48))} y={Math.max(2, activeTrendPoint.y - 34)} width="96" height="25" rx="6" fill="hsl(var(--popover))" stroke="hsl(var(--border))" />
-                  <text x={Math.max(74, Math.min(422, activeTrendPoint.x))} y={Math.max(18, activeTrendPoint.y - 18)} textAnchor="middle" fontSize="10" fontWeight="600" fill="hsl(var(--popover-foreground))">{activeTrendPoint.label}: {activeTrendPoint.count}</text>
-                </g>}
-                {trendPoints.filter((_, index) => index % 2 === 0 || index === 13).map((point) => <text key={point.key} x={point.x} y="151" textAnchor="middle" fontSize="9" fill="currentColor" opacity=".55">{point.label}</text>)}
-              </svg>
+              <div className="relative">
+                <svg viewBox="0 0 480 164" className="h-40 w-full overflow-visible" role="group" aria-label="Interactive task completion trend for the last 14 days">
+                  <defs>
+                    <linearGradient id="task-trend-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity=".18" /><stop offset="100%" stopColor="currentColor" stopOpacity="0" /></linearGradient>
+                  </defs>
+                  {[0, 1, 2, 3].map((step) => {
+                    const y = 126 - step * 32
+                    return <g key={step}><line x1="24" y1={y} x2="456" y2={y} stroke="currentColor" strokeOpacity=".10" strokeDasharray="3 5" /><text x="16" y={y + 3} textAnchor="end" fontSize="9" fill="currentColor" opacity=".5">{Math.round((trendMax * step) / 3)}</text></g>
+                  })}
+                  <path d={trendArea} fill="url(#task-trend-fill)" />
+                  <path d={trendLine} fill="none" stroke="hsl(var(--primary))" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                  {trendPoints.map((point) => <g key={point.key} onMouseEnter={() => setActiveTrendPoint(point)} onMouseLeave={() => setActiveTrendPoint(null)} onFocus={() => setActiveTrendPoint(point)} onBlur={() => setActiveTrendPoint(null)} onClick={() => setActiveTrendPoint((current) => current?.key === point.key ? null : point)} tabIndex={0} role="button" aria-label={`${point.label}: ${point.count} cumulative tasks completed`} className="cursor-pointer outline-none">
+                    <circle cx={point.x} cy={point.y} r="11" fill="transparent" />
+                    <circle cx={point.x} cy={point.y} r={activeTrendPoint?.key === point.key ? "5.5" : "3"} fill="hsl(var(--card))" stroke="hsl(var(--primary))" strokeWidth={activeTrendPoint?.key === point.key ? "3" : "2"} />
+                  </g>)}
+                  {activeTrendPoint && <line x1={activeTrendPoint.x} y1="18" x2={activeTrendPoint.x} y2="132" stroke="hsl(var(--primary))" strokeOpacity=".35" strokeDasharray="3 4" />}
+                  {trendPoints.filter((_, index) => index % 2 === 0 || index === 13).map((point) => <text key={point.key} x={point.x} y="151" textAnchor="middle" fontSize="9" fill="currentColor" opacity=".55">{point.label}</text>)}
+                </svg>
+                <p className="mt-1 text-center text-[10px] text-muted-foreground">Hover or tap a point to inspect progress</p>
+              </div>
             </div>
           </section>
           <div className="space-y-3">
