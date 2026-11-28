@@ -257,6 +257,23 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
   const statusCount = (status: ProjectStatus) => projects.filter((project) => project.status === status).length
   const projectStatusCounts = PROJECT_STATUSES.map((status) => ({ ...status, count: statusCount(status.value) }))
   const projectStatusTotal = projectStatusCounts.reduce((sum, item) => sum + item.count, 0)
+  const projectIds = new Set(projects.map((project) => project.id))
+  const workspaceTasks = tasks.filter((task) => projectIds.has(task.project_id))
+  const completionTrend = Array.from({ length: 14 }, (_, index) => {
+    const date = new Date()
+    date.setHours(0, 0, 0, 0)
+    date.setDate(date.getDate() - (13 - index))
+    const key = format(date, "yyyy-MM-dd")
+    const count = workspaceTasks.filter((task) => task.status === "done" && task.updated_at && format(parseISO(task.updated_at), "yyyy-MM-dd") === key).length
+    return { key, label: format(date, "MMM d"), count }
+  })
+  const trendMax = Math.max(1, ...completionTrend.map((point) => point.count))
+  const trendPoints = completionTrend.map((point, index) => ({
+    ...point,
+    x: 24 + (index / (completionTrend.length - 1)) * 432,
+    y: 126 - (point.count / trendMax) * 96,
+  }))
+  const trendLine = trendPoints.map((point) => `${point.x},${point.y}`).join(" ")
   const taskColumns: { status: TaskStatus; title: string }[] = [
     { status: "todo", title: "To do" }, { status: "in_progress", title: "In progress" }, { status: "done", title: "Done" },
   ]
@@ -292,7 +309,7 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
             </div>
           </div>
           <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_270px]">
-            <main className="min-w-0 px-4 py-6 sm:px-7 sm:py-8">
+            <main className="min-w-0 px-4 py-3 sm:px-7 sm:py-4">
               <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
                 <div className="max-w-2xl"><div className="mb-2 flex flex-wrap items-center gap-2"><span className="rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-wider" style={{ color: selectedProject.color, backgroundColor: selectedProject.color + "18" }}>{selectedProject.priority} priority</span>{selectedProject.due_date && <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><CalendarDays className="h-3.5 w-3.5" />Due {prettyDate(selectedProject.due_date)}</span>}</div><p className="text-sm leading-6 text-muted-foreground">{selectedProject.description || "Organise the work and keep progress moving."}</p></div>
                 <span className="rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground">Kanban board</span>
@@ -349,8 +366,8 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
         </div>
       ) : (
         <div className="mx-auto max-w-[1500px] px-4 py-6 sm:px-7 sm:py-8">
-          <header className="mb-7 flex flex-wrap items-center justify-between gap-4 border-b border-border/40 pb-5"><nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm"><span className="text-muted-foreground">Workspace</span><span className="text-muted-foreground/50">/</span><span className="font-semibold text-foreground">Projects</span></nav><Button onClick={openCreate} className="h-10 rounded-xl px-4" disabled={readOnly}><Plus className="mr-2 h-4 w-4" />New project</Button></header>
-          <section className="mb-7 grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
+          <header className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-border/40 pb-2"><nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm"><span className="text-muted-foreground">Workspace</span><span className="text-muted-foreground/50">/</span><span className="font-semibold text-foreground">Projects</span></nav><Button onClick={openCreate} className="h-10 rounded-xl px-4" disabled={readOnly}><Plus className="mr-2 h-4 w-4" />New project</Button></header>
+          <section className="mb-4 grid gap-3 xl:grid-cols-2">
             <div className="rounded-2xl border border-border/60 bg-card/70 p-4 sm:p-5">
               <div className="mb-5"><h2 className="text-sm font-semibold">Project distribution</h2><p className="mt-1 text-xs text-muted-foreground">A snapshot of your initiatives by status</p></div>
               <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
@@ -363,8 +380,23 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
                 <div className="grid flex-1 grid-cols-2 gap-x-5 gap-y-3">{projectStatusCounts.map((item,i)=><div key={item.value} className="flex items-center gap-2.5"><span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{backgroundColor:["#94a3b8","#64748b","#d6a44a","#4d9b78"][i]}}/><div className="min-w-0"><p className="text-xs font-medium">{item.label}</p><p className="text-[11px] text-muted-foreground">{item.count} projects</p></div></div>)}</div>
               </div>
             </div>
+            <div className="rounded-2xl border border-border/60 bg-card/70 p-4 sm:p-5">
+              <div className="mb-3 flex items-start justify-between gap-3">
+                <div><h2 className="text-sm font-semibold">Task progression</h2><p className="mt-1 text-xs text-muted-foreground">Tasks completed per day · last 14 days</p></div>
+                <span className="rounded-lg bg-muted/50 px-2 py-1 text-[10px] text-muted-foreground">Daily</span>
+              </div>
+              <svg viewBox="0 0 480 164" className="h-36 w-full overflow-visible" role="img" aria-label="Line chart showing completed tasks per day over the last 14 days">
+                {[0, 1, 2, 3].map((step) => {
+                  const y = 126 - step * 32
+                  return <g key={step}><line x1="24" y1={y} x2="456" y2={y} stroke="currentColor" strokeOpacity=".10" strokeDasharray="3 5" /><text x="16" y={y + 3} textAnchor="end" fontSize="9" fill="currentColor" opacity=".5">{Math.round((trendMax * step) / 3)}</text></g>
+                })}
+                <polyline points={trendLine} fill="none" stroke="hsl(var(--primary))" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                {trendPoints.map((point) => <g key={point.key}><circle cx={point.x} cy={point.y} r="3.5" fill="hsl(var(--primary))" stroke="hsl(var(--card))" strokeWidth="2"><title>{point.label}: {point.count} completed</title></circle></g>)}
+                {trendPoints.filter((_, index) => index % 2 === 0 || index === 13).map((point) => <text key={point.key} x={point.x} y="151" textAnchor="middle" fontSize="9" fill="currentColor" opacity=".55">{point.label}</text>)}
+              </svg>
+            </div>
           </section>
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-1 rounded-xl border border-border/60 bg-muted/25 p-1">
                 {[{value:"all",label:"All"},{value:"active",label:"Active"},{value:"planning",label:"Planning"},{value:"on_hold",label:"On hold"},{value:"completed",label:"Completed"}].map((item) => <button key={item.value} onClick={() => setFilter(item.value as typeof filter)} className={cn("rounded-lg px-3 py-1.5 text-xs transition-colors",filter===item.value?"bg-card font-semibold text-foreground shadow-sm":"text-muted-foreground hover:text-foreground")}>{item.label}<span className="ml-1.5 text-[10px] opacity-60">{item.value==="all"?projects.length:statusCount(item.value as ProjectStatus)}</span></button>)}
