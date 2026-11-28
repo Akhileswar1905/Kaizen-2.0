@@ -152,6 +152,7 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
   const [newTaskDescription, setNewTaskDescription] = useState("")
   const [newTaskPriority, setNewTaskPriority] = useState<ProjectPriority>("medium")
   const [newTaskDueDate, setNewTaskDueDate] = useState("")
+  const [taskDialogOpen, setTaskDialogOpen] = useState(false)
   const [taskView, setTaskView] = useState<"board" | "table">("board")
 
   const loadData = useCallback(async () => {
@@ -233,7 +234,7 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
     setSaving(false)
     if (insertError) { setError(insertError.message); return }
     setTasks((current) => [...current, data as ProjectTask])
-    setNewTaskTitle(""); setNewTaskDescription(""); setNewTaskPriority("medium"); setNewTaskDueDate("")
+    setNewTaskTitle(""); setNewTaskDescription(""); setNewTaskPriority("medium"); setNewTaskDueDate(""); setTaskDialogOpen(false)
   }
   const updateTask = async (task: ProjectTask, changes: Partial<Pick<ProjectTask, "status" | "priority">>) => {
     if (readOnly) return
@@ -280,6 +281,17 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
 
   return (
     <div className="min-h-screen bg-background text-foreground">
+      {taskDialogOpen && selectedProject && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-background/70 p-3 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) setTaskDialogOpen(false) }}>
+          <form onSubmit={addTask} className="w-full max-w-lg space-y-5 rounded-2xl border border-border/70 bg-card p-5 shadow-2xl sm:p-6">
+            <div className="flex items-start justify-between gap-4"><div><h2 className="text-lg font-bold">Add task</h2><p className="mt-1 text-sm text-muted-foreground">Create a work item in {selectedProject.name}.</p></div><Button type="button" variant="ghost" size="icon" onClick={() => setTaskDialogOpen(false)}><X className="h-4 w-4" /></Button></div>
+            <div className="space-y-2"><label className="text-sm font-semibold">Task name</label><Input autoFocus required maxLength={120} value={newTaskTitle} onChange={(e) => setNewTaskTitle(e.target.value)} placeholder="What needs to get done?" /></div>
+            <div className="space-y-2"><label className="text-sm font-semibold">Description</label><Textarea rows={3} value={newTaskDescription} onChange={(e) => setNewTaskDescription(e.target.value)} placeholder="Add a little context (optional)" /></div>
+            <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><label className="text-sm font-semibold">Priority</label><select aria-label="Task priority" className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" value={newTaskPriority} onChange={(e) => setNewTaskPriority(e.target.value as ProjectPriority)}>{PRIORITIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></div><div className="space-y-2"><label className="text-sm font-semibold">Due date</label><Input aria-label="Task due date" type="date" value={newTaskDueDate} onChange={(e) => setNewTaskDueDate(e.target.value)} /></div></div>
+            <div className="flex justify-end gap-2 border-t border-border/60 pt-4"><Button type="button" variant="outline" onClick={() => setTaskDialogOpen(false)}>Cancel</Button><Button type="submit" disabled={readOnly || saving || !newTaskTitle.trim()}>{saving ? "Adding…" : "Create task"}</Button></div>
+          </form>
+        </div>
+      )}
       <ProjectDialog open={dialogOpen} initial={form} saving={saving} onClose={() => setDialogOpen(false)} onSave={(value) => void saveProject(value)} />
       {pendingConfirmation && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-background/65 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPendingConfirmation(null) }}>
@@ -320,11 +332,7 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
                 <div className="rounded-xl border border-border/70 bg-card p-4"><p className="text-xs text-muted-foreground">Target date</p><p className="mt-1 text-lg font-bold">{prettyDate(selectedProject.due_date)}</p><p className="mt-1 text-xs text-muted-foreground">Project deadline</p></div>
               </div>
               <section>
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-base font-bold">Work items</h3><p className="mt-0.5 text-xs text-muted-foreground">Plan, track and move work forward.</p></div><div className="flex items-center gap-3"><span className="text-xs text-muted-foreground">{projectTasks.length} items</span><div className="flex rounded-lg border border-border/60 bg-muted/30 p-1"><button onClick={()=>setTaskView("board")} className={cn("rounded-md px-3 py-1.5 text-[11px] font-medium",taskView==="board"?"bg-card text-foreground shadow-sm":"text-muted-foreground")}>Board</button><button onClick={()=>setTaskView("table")} className={cn("rounded-md px-3 py-1.5 text-[11px] font-medium",taskView==="table"?"bg-card text-foreground shadow-sm":"text-muted-foreground")}>Table</button></div></div></div>
-                <form onSubmit={addTask} className="mb-5 rounded-xl border border-border/70 bg-card p-3">
-                  <div className="flex flex-col gap-2 sm:flex-row"><Input value={newTaskTitle} onChange={(e) => setNewTaskTitle(e.target.value)} placeholder="Add a work item…" className="h-10 border-0 bg-transparent shadow-none focus-visible:ring-0 sm:flex-1" /><Button type="submit" size="sm" className="h-9 rounded-lg" disabled={readOnly || saving || !newTaskTitle.trim()}><Plus className="mr-1.5 h-4 w-4" />Add task</Button></div>
-                  <div className="grid gap-2 border-t border-border/60 pt-3 sm:grid-cols-[1fr_140px_160px]"><Input value={newTaskDescription} onChange={(e) => setNewTaskDescription(e.target.value)} placeholder="Add a description (optional)" className="h-9 text-xs" /><select aria-label="Task priority" className="h-9 rounded-md border border-input bg-background px-2 text-xs" value={newTaskPriority} onChange={(e) => setNewTaskPriority(e.target.value as ProjectPriority)}>{PRIORITIES.map((item) => <option key={item.value} value={item.value}>{item.label} priority</option>)}</select><Input aria-label="Task due date" type="date" value={newTaskDueDate} onChange={(e) => setNewTaskDueDate(e.target.value)} className="h-9 text-xs" /></div>
-                </form>
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-base font-bold">Work items</h3><p className="mt-0.5 text-xs text-muted-foreground">Plan, track and move work forward.</p></div><div className="flex items-center gap-3"><span className="text-xs text-muted-foreground">{projectTasks.length} items</span><div className="flex rounded-lg border border-border/60 bg-muted/30 p-1"><button onClick={()=>setTaskView("board")} className={cn("rounded-md px-3 py-1.5 text-[11px] font-medium",taskView==="board"?"bg-card text-foreground shadow-sm":"text-muted-foreground")}>Board</button><button onClick={()=>setTaskView("table")} className={cn("rounded-md px-3 py-1.5 text-[11px] font-medium",taskView==="table"?"bg-card text-foreground shadow-sm":"text-muted-foreground")}>Table</button></div><Button size="sm" className="h-9 rounded-lg" onClick={() => setTaskDialogOpen(true)} disabled={readOnly}><Plus className="mr-1.5 h-4 w-4" />Add task</Button></div></div>
                 {taskView === "board" ? (
                                   <div className="grid gap-3 lg:grid-cols-3">{taskColumns.map((column) => {
                   const columnTasks = projectTasks.filter((task) => task.status === column.status)
