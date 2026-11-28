@@ -379,9 +379,6 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
             </div>
             <main className="min-w-0">
               <div className="mb-4 flex items-center justify-between"><span className="text-xs text-muted-foreground">{filteredProjects.length} projects</span></div>
-
-            <main className="min-w-0">
-              <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="relative w-full sm:max-w-sm"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search projects…" className="h-10 rounded-xl pl-9" /></div><span className="text-xs text-muted-foreground">{filteredProjects.length} projects</span></div>
               {error && <div role="alert" className="mb-4 rounded-lg border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">{error}</div>}
               {loading ? <div className="space-y-2">{[1,2,3,4].map((item) => <div key={item} className="h-16 animate-pulse rounded-lg bg-muted/50" />)}</div> : filteredProjects.length ? (
                 <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">{filteredProjects.map((project) => {
