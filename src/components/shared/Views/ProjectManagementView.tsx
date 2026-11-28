@@ -293,13 +293,18 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
     const count = workspaceTasks.filter((task) => task.status === "done" && task.updated_at && format(parseISO(task.updated_at), "yyyy-MM-dd") === key).length
     return { key, label: format(date, "MMM d"), count }
   })
-  const trendMax = Math.max(1, ...completionTrend.map((point) => point.count))
-  const trendPoints = completionTrend.map((point, index) => ({
+  let runningCompletions = 0
+  const cumulativeTrend = completionTrend.map((point) => {
+    runningCompletions += point.count
+    return { ...point, count: runningCompletions }
+  })
+  const trendMax = Math.max(1, ...cumulativeTrend.map((point) => point.count))
+  const trendPoints = cumulativeTrend.map((point, index) => ({
     ...point,
-    x: 24 + (index / (completionTrend.length - 1)) * 432,
+    x: 24 + (index / (cumulativeTrend.length - 1)) * 432,
     y: 126 - (point.count / trendMax) * 96,
   }))
-  const trendLine = trendPoints.map((point) => `${point.x},${point.y}`).join(" ")
+  const trendLine = trendPoints.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ")
   const taskColumns: { status: TaskStatus; title: string }[] = [
     { status: "todo", title: "To do" }, { status: "in_progress", title: "In progress" }, { status: "done", title: "Done" },
   ]
@@ -415,7 +420,7 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
             </div>
             <div className="rounded-2xl border border-border/60 bg-card/70 p-4 sm:p-5">
               <div className="mb-3 flex items-start justify-between gap-3">
-                <div><h2 className="text-sm font-semibold">Task progression</h2><p className="mt-1 text-xs text-muted-foreground">Tasks completed per day · last 14 days</p></div>
+                <div><h2 className="text-sm font-semibold">Task progression</h2><p className="mt-1 text-xs text-muted-foreground">Cumulative tasks completed · last 14 days</p></div>
                 <span className="rounded-lg bg-muted/50 px-2 py-1 text-[10px] text-muted-foreground">Daily</span>
               </div>
               <svg viewBox="0 0 480 164" className="h-36 w-full overflow-visible" role="img" aria-label="Line chart showing completed tasks per day over the last 14 days">
@@ -423,8 +428,8 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
                   const y = 126 - step * 32
                   return <g key={step}><line x1="24" y1={y} x2="456" y2={y} stroke="currentColor" strokeOpacity=".10" strokeDasharray="3 5" /><text x="16" y={y + 3} textAnchor="end" fontSize="9" fill="currentColor" opacity=".5">{Math.round((trendMax * step) / 3)}</text></g>
                 })}
-                <polyline points={trendLine} fill="none" stroke="hsl(var(--primary))" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                {trendPoints.map((point) => <g key={point.key}><circle cx={point.x} cy={point.y} r="3.5" fill="hsl(var(--primary))" stroke="hsl(var(--card))" strokeWidth="2"><title>{point.label}: {point.count} completed</title></circle></g>)}
+                <path d={trendLine} fill="none" stroke="currentColor" strokeOpacity="0.9" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                {trendPoints.map((point) => <g key={point.key}><circle cx={point.x} cy={point.y} r="2.5" fill="currentColor" stroke="hsl(var(--card))" strokeWidth="2"><title>{point.label}: {point.count} completed</title></circle></g>)}
                 {trendPoints.filter((_, index) => index % 2 === 0 || index === 13).map((point) => <text key={point.key} x={point.x} y="151" textAnchor="middle" fontSize="9" fill="currentColor" opacity=".55">{point.label}</text>)}
               </svg>
             </div>
