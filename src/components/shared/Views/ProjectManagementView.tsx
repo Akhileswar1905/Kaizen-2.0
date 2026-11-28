@@ -153,6 +153,7 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
   const [newTaskPriority, setNewTaskPriority] = useState<ProjectPriority>("medium")
   const [newTaskDueDate, setNewTaskDueDate] = useState("")
   const [taskDialogOpen, setTaskDialogOpen] = useState(false)
+  const [activeTrendPoint, setActiveTrendPoint] = useState<{ x: number; y: number; label: string; count: number } | null>(null)
   const [editingTask, setEditingTask] = useState<ProjectTask | null>(null)
   const [taskView, setTaskView] = useState<"board" | "table">("board")
 
@@ -429,7 +430,14 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
                   return <g key={step}><line x1="24" y1={y} x2="456" y2={y} stroke="currentColor" strokeOpacity=".10" strokeDasharray="3 5" /><text x="16" y={y + 3} textAnchor="end" fontSize="9" fill="currentColor" opacity=".5">{Math.round((trendMax * step) / 3)}</text></g>
                 })}
                 <path d={trendLine} fill="none" stroke="currentColor" strokeOpacity="0.9" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-                {trendPoints.map((point) => <g key={point.key}><circle cx={point.x} cy={point.y} r="2.5" fill="currentColor" stroke="hsl(var(--card))" strokeWidth="2"><title>{point.label}: {point.count} completed</title></circle></g>)}
+                {trendPoints.map((point) => <g key={point.key}>
+                  <circle cx={point.x} cy={point.y} r={activeTrendPoint?.label === point.label ? "7" : "4"} fill="hsl(var(--card))" stroke="currentColor" strokeWidth="2.5" className="cursor-crosshair transition-all" tabIndex={0} role="button" aria-label={`${point.label}: ${point.count} cumulative tasks completed`} onMouseEnter={() => setActiveTrendPoint(point)} onMouseLeave={() => setActiveTrendPoint(null)} onFocus={() => setActiveTrendPoint(point)} onBlur={() => setActiveTrendPoint(null)} />
+                </g>)}
+                {activeTrendPoint && <g pointerEvents="none">
+                  <line x1={activeTrendPoint.x} y1="20" x2={activeTrendPoint.x} y2="126" stroke="currentColor" strokeOpacity=".25" strokeDasharray="3 3" />
+                  <rect x={Math.max(26, Math.min(374, activeTrendPoint.x - 48))} y={Math.max(2, activeTrendPoint.y - 34)} width="96" height="25" rx="6" fill="hsl(var(--popover))" stroke="hsl(var(--border))" />
+                  <text x={Math.max(74, Math.min(422, activeTrendPoint.x))} y={Math.max(18, activeTrendPoint.y - 18)} textAnchor="middle" fontSize="10" fontWeight="600" fill="hsl(var(--popover-foreground))">{activeTrendPoint.label}: {activeTrendPoint.count}</text>
+                </g>}
                 {trendPoints.filter((_, index) => index % 2 === 0 || index === 13).map((point) => <text key={point.key} x={point.x} y="151" textAnchor="middle" fontSize="9" fill="currentColor" opacity=".55">{point.label}</text>)}
               </svg>
             </div>
