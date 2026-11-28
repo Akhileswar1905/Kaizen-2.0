@@ -255,6 +255,14 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
   }
 
   const statusCount = (status: ProjectStatus) => projects.filter((project) => project.status === status).length
+  const taskStatusCounts = {
+    todo: tasks.filter((task) => task.status === "todo").length,
+    inProgress: tasks.filter((task) => task.status === "in_progress").length,
+    done: tasks.filter((task) => task.status === "done").length,
+  }
+  const totalTrackedTasks = taskStatusCounts.todo + taskStatusCounts.inProgress + taskStatusCounts.done
+  const projectStatusCounts = PROJECT_STATUSES.map((status) => ({ ...status, count: statusCount(status.value) }))
+  const projectStatusTotal = projectStatusCounts.reduce((sum, item) => sum + item.count, 0)
   const taskColumns: { status: TaskStatus; title: string }[] = [
     { status: "todo", title: "To do" }, { status: "in_progress", title: "In progress" }, { status: "done", title: "Done" },
   ]
@@ -280,9 +288,7 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
           <div className="sticky top-0 z-20 border-b border-border/60 bg-background/90 px-4 py-3 backdrop-blur-xl sm:px-7">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
-                <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0 rounded-lg" onClick={() => setSelectedProjectId(null)} aria-label="Back to all projects"><ArrowLeft className="h-4 w-4" /></Button>
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold" style={{ color: selectedProject.color, backgroundColor: selectedProject.color + "18" }}>{selectedProject.name.slice(0,1).toUpperCase()}</div>
-                <div className="min-w-0"><div className="flex items-center gap-2 text-[11px] text-muted-foreground"><span>Workspace</span><span>/</span><span>Projects</span></div><h1 className="truncate text-sm font-semibold">{selectedProject.name}</h1></div>
+                <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm"><button onClick={() => setSelectedProjectId(null)} className="font-medium text-muted-foreground transition-colors hover:text-foreground">Projects</button><span className="text-muted-foreground/50">/</span><span className="truncate font-semibold text-foreground">{selectedProject.name}</span></nav>
               </div>
               <div className="flex items-center gap-2">
                 <span className="hidden rounded-md border border-border px-2.5 py-1.5 text-xs font-medium sm:inline-flex">{statusLabel(selectedProject.status)}</span>
@@ -294,7 +300,7 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
           <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_270px]">
             <main className="min-w-0 px-4 py-6 sm:px-7 sm:py-8">
               <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-                <div className="max-w-2xl"><div className="mb-2 flex flex-wrap items-center gap-2"><span className="rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-wider" style={{ color: selectedProject.color, backgroundColor: selectedProject.color + "18" }}>{selectedProject.priority} priority</span>{selectedProject.due_date && <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><CalendarDays className="h-3.5 w-3.5" />Due {prettyDate(selectedProject.due_date)}</span>}</div><h2 className="text-2xl font-bold tracking-tight sm:text-3xl">{selectedProject.name}</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">{selectedProject.description || "No project description yet."}</p></div>
+                <div className="max-w-2xl"><div className="mb-2 flex flex-wrap items-center gap-2"><span className="rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-wider" style={{ color: selectedProject.color, backgroundColor: selectedProject.color + "18" }}>{selectedProject.priority} priority</span>{selectedProject.due_date && <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><CalendarDays className="h-3.5 w-3.5" />Due {prettyDate(selectedProject.due_date)}</span>}</div><p className="text-sm leading-6 text-muted-foreground">{selectedProject.description || "Organise the work and keep progress moving."}</p></div>
                 <span className="rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground">Kanban board</span>
               </div>
               <div className="mb-7 grid gap-3 sm:grid-cols-3">
@@ -339,12 +345,26 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
         </div>
       ) : (
         <div className="mx-auto max-w-[1500px] px-4 py-6 sm:px-7 sm:py-8">
-          <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-border/40 pb-6"><div className="flex min-w-0 items-center gap-3"><div className="kaizen-page-heading-icon"><FolderKanban /></div><div className="min-w-0"><h1 className="kaizen-page-heading-title">Projects</h1><p className="kaizen-page-heading-description">A calm space to shape ideas into finished work.</p></div></div><Button onClick={openCreate} className="h-10 rounded-xl px-4" disabled={readOnly}><Plus className="mr-2 h-4 w-4" />New project</Button></header>
-          <section className="mb-7 grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <div className="rounded-2xl border border-border/60 bg-card/70 p-4"><div className="flex items-center justify-between"><span className="text-xs text-muted-foreground">All initiatives</span><FolderKanban className="h-4 w-4 text-muted-foreground" /></div><p className="mt-3 text-2xl font-semibold tracking-tight tabular-nums">{projects.length.toString().padStart(2,"0")}</p><p className="mt-1 text-[11px] text-muted-foreground">Across this workspace</p></div>
-            <div className="rounded-2xl border border-border/60 bg-card/70 p-4"><div className="flex items-center justify-between"><span className="text-xs text-muted-foreground">In motion</span><Clock3 className="h-4 w-4 text-muted-foreground" /></div><p className="mt-3 text-2xl font-semibold tracking-tight tabular-nums">{statusCount("active").toString().padStart(2,"0")}</p><p className="mt-1 text-[11px] text-muted-foreground">Currently active</p></div>
-            <div className="rounded-2xl border border-border/60 bg-card/70 p-4"><div className="flex items-center justify-between"><span className="text-xs text-muted-foreground">Completed</span><CheckCircle2 className="h-4 w-4 text-muted-foreground" /></div><p className="mt-3 text-2xl font-semibold tracking-tight tabular-nums">{statusCount("completed").toString().padStart(2,"0")}</p><p className="mt-1 text-[11px] text-muted-foreground">Successfully delivered</p></div>
-            <div className="rounded-2xl border border-border/60 bg-card/70 p-4"><div className="flex items-center justify-between"><span className="text-xs text-muted-foreground">Open work</span><Circle className="h-4 w-4 text-muted-foreground" /></div><p className="mt-3 text-2xl font-semibold tracking-tight tabular-nums">{tasks.filter((task) => task.status !== "done").length.toString().padStart(2,"0")}</p><p className="mt-1 text-[11px] text-muted-foreground">Tasks still in progress</p></div>
+          <header className="mb-7 flex flex-wrap items-center justify-between gap-4 border-b border-border/40 pb-5"><nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm"><span className="text-muted-foreground">Workspace</span><span className="text-muted-foreground/50">/</span><span className="font-semibold text-foreground">Projects</span></nav><Button onClick={openCreate} className="h-10 rounded-xl px-4" disabled={readOnly}><Plus className="mr-2 h-4 w-4" />New project</Button></header>
+          <section className="mb-7 grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
+            <div className="rounded-2xl border border-border/60 bg-card/70 p-4 sm:p-5">
+              <div className="mb-5"><h2 className="text-sm font-semibold">Project distribution</h2><p className="mt-1 text-xs text-muted-foreground">A snapshot of your initiatives by status</p></div>
+              <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+                <div className="relative mx-auto h-36 w-36 shrink-0">
+                  <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" role="img" aria-label="Project status distribution"><circle cx="60" cy="60" r="44" fill="none" stroke="currentColor" strokeOpacity=".08" strokeWidth="12" />
+                    {projectStatusCounts.map((item, i) => { const circumference = 276.46; const segment = projectStatusTotal ? item.count / projectStatusTotal * circumference : 0; const offset = projectStatusCounts.slice(0, i).reduce((sum, entry) => sum + (projectStatusTotal ? entry.count / projectStatusTotal * circumference : 0), 0); return <circle key={item.value} cx="60" cy="60" r="44" fill="none" stroke={["#94a3b8","#64748b","#d6a44a","#4d9b78"][i]} strokeWidth="12" strokeDasharray={segment + " " + circumference} strokeDashoffset={-offset} /> })}
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center"><span className="text-2xl font-semibold tabular-nums">{projects.length}</span><span className="text-[10px] text-muted-foreground">projects</span></div>
+                </div>
+                <div className="grid flex-1 grid-cols-2 gap-x-5 gap-y-3">{projectStatusCounts.map((item,i)=><div key={item.value} className="flex items-center gap-2.5"><span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{backgroundColor:["#94a3b8","#64748b","#d6a44a","#4d9b78"][i]}}/><div className="min-w-0"><p className="text-xs font-medium">{item.label}</p><p className="text-[11px] text-muted-foreground">{item.count} projects</p></div></div>)}</div>
+              </div>
+            </div>
+            <div className="rounded-2xl border border-border/60 bg-card/70 p-4 sm:p-5">
+              <div className="mb-5"><h2 className="text-sm font-semibold">Task flow</h2><p className="mt-1 text-xs text-muted-foreground">Work across all projects</p></div>
+              <div className="mb-5 flex items-end justify-between"><div><p className="text-3xl font-semibold tracking-tight tabular-nums">{totalTrackedTasks}</p><p className="mt-1 text-[11px] text-muted-foreground">Tracked tasks</p></div><p className="text-xs text-muted-foreground">{totalTrackedTasks ? Math.round(taskStatusCounts.done / totalTrackedTasks * 100) : 0}% complete</p></div>
+              <div className="flex h-3 overflow-hidden rounded-full bg-muted"><div className="h-full bg-slate-400 transition-all" style={{width:(totalTrackedTasks ? taskStatusCounts.todo / totalTrackedTasks * 100 : 0) + "%"}}/><div className="h-full bg-blue-500/80 transition-all" style={{width:(totalTrackedTasks ? taskStatusCounts.inProgress / totalTrackedTasks * 100 : 0) + "%"}}/><div className="h-full bg-emerald-600/80 transition-all" style={{width:(totalTrackedTasks ? taskStatusCounts.done / totalTrackedTasks * 100 : 0) + "%"}}/></div>
+              <div className="mt-4 grid grid-cols-3 gap-2">{[{label:"To do",value:taskStatusCounts.todo,color:"bg-slate-400"},{label:"In progress",value:taskStatusCounts.inProgress,color:"bg-blue-500/80"},{label:"Done",value:taskStatusCounts.done,color:"bg-emerald-600/80"}].map(item=><div key={item.label}><div className="mb-1 flex items-center gap-1.5"><span className={"h-2 w-2 rounded-full " + item.color}/><span className="text-[10px] text-muted-foreground">{item.label}</span></div><p className="text-lg font-semibold tabular-nums">{item.value}</p></div>)}</div>
+            </div>
           </section>
           <div className="grid gap-6 lg:grid-cols-[205px_minmax(0,1fr)]">
             <aside className="space-y-6">
@@ -359,14 +379,14 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
                   const list = tasks.filter((task) => task.project_id === project.id)
                   const done = list.filter((task) => task.status === "done").length
                   const pct = list.length ? Math.round(done / list.length * 100) : 0
-                  return <button key={project.id} onClick={() => setSelectedProjectId(project.id)} className="group min-w-0 rounded-2xl border border-border/60 bg-card p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-[0_10px_30px_-20px_rgba(0,0,0,0.3)] sm:p-5">
-                    <div className="mb-4 flex items-start justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-semibold" style={{ color: project.color, backgroundColor: project.color + "18" }}>{project.name.slice(0,1).toUpperCase()}</span><div className="min-w-0"><h3 className="truncate text-sm font-semibold">{project.name}</h3><p className="mt-0.5 text-[11px] text-muted-foreground">{statusLabel(project.status)}</p></div></div>
+                  return <button key={project.id} onClick={() => setSelectedProjectId(project.id)} className="group relative min-w-0 overflow-hidden rounded-2xl border border-border/60 bg-card text-left transition-all duration-200 hover:-translate-y-1 hover:border-border hover:shadow-lg hover:shadow-black/[0.06]">
+                    <div className="h-1 w-full" style={{backgroundColor:project.color}}/><div className="p-4 sm:p-5"><div className="mb-5 flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-semibold" style={{ color: project.color, backgroundColor: project.color + "18" }}>{project.name.slice(0,1).toUpperCase()}</span><div className="min-w-0"><h3 className="truncate text-sm font-semibold">{project.name}</h3><p className="mt-0.5 text-[11px] text-muted-foreground">{statusLabel(project.status)}</p></div></div></div>
                       <span className={cn("shrink-0 rounded-full px-2 py-1 text-[10px] font-medium capitalize", priorityClass[project.priority])}>{project.priority}</span>
                     </div>
                     <p className="mb-5 line-clamp-2 min-h-9 text-xs leading-5 text-muted-foreground">{project.description || "No description added yet."}</p>
                     <div className="flex items-center justify-between text-[11px]"><span className="font-medium text-foreground">{pct}% <span className="font-normal text-muted-foreground">complete</span></span><span className="text-muted-foreground">{done} of {list.length} tasks</span></div>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full transition-all" style={{ width: pct + "%", backgroundColor: project.color }} /></div>
+                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted/80"><div className="h-full rounded-full transition-all" style={{ width: pct + "%", backgroundColor: project.color }} /></div>
                     <div className="mt-4 flex items-center justify-between border-t border-border/50 pt-3 text-[10px] text-muted-foreground"><span>{list.length - done} remaining</span><span className="inline-flex items-center gap-1"><CalendarDays className="h-3 w-3" />{prettyDate(project.due_date)}</span></div>
                   </button>
                 })}</div>
