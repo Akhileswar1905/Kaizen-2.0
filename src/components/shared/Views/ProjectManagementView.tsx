@@ -447,12 +447,12 @@ export function ProjectManagementView({ customPageId, readOnly = false }: { cust
                   })}
                   <path d={trendArea} fill="url(#task-trend-fill)" />
                   <path d={trendLine} fill="none" stroke="hsl(var(--primary))" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-                  {trendPoints.map((point) => <g key={point.key} onMouseEnter={() => setActiveTrendPoint(point)} onMouseLeave={() => setActiveTrendPoint(null)} onFocus={() => setActiveTrendPoint(point)} onBlur={() => setActiveTrendPoint(null)} onClick={() => setActiveTrendPoint((current) => current?.key === point.key ? null : point)} tabIndex={0} role="button" aria-label={`${point.label}: ${point.count} cumulative tasks completed`} className="cursor-pointer outline-none">
+                  {trendPoints.map((point) => <g key={point.label} onMouseEnter={() => setActiveTrendPoint(point)} onMouseLeave={() => setActiveTrendPoint(null)} onFocus={() => setActiveTrendPoint(point)} onBlur={() => setActiveTrendPoint(null)} onClick={() => setActiveTrendPoint((current) => current?.label === point.label ? null : point)} tabIndex={0} role="button" aria-label={`${point.label}: ${point.count} cumulative tasks completed`} className="cursor-pointer outline-none">
                     <circle cx={point.x} cy={point.y} r="11" fill="transparent" />
-                    <circle cx={point.x} cy={point.y} r={activeTrendPoint?.key === point.key ? "5.5" : "3"} fill="hsl(var(--card))" stroke="hsl(var(--primary))" strokeWidth={activeTrendPoint?.key === point.key ? "3" : "2"} />
+                    <circle cx={point.x} cy={point.y} r={activeTrendPoint?.label === point.label ? "5.5" : "3"} fill="hsl(var(--card))" stroke="hsl(var(--primary))" strokeWidth={activeTrendPoint?.label === point.label ? "3" : "2"} />
                   </g>)}
                   {activeTrendPoint && <line x1={activeTrendPoint.x} y1="18" x2={activeTrendPoint.x} y2="132" stroke="hsl(var(--primary))" strokeOpacity=".35" strokeDasharray="3 4" />}
-                  {trendPoints.filter((_, index) => index % 2 === 0 || index === 13).map((point) => <text key={point.key} x={point.x} y="151" textAnchor="middle" fontSize="9" fill="currentColor" opacity=".55">{point.label}</text>)}
+                  {trendPoints.filter((_, index) => index % 2 === 0 || index === 13).map((point) => <text key={point.label} x={point.x} y="151" textAnchor="middle" fontSize="9" fill="currentColor" opacity=".55">{point.label}</text>)}
                 </svg>
                 <p className="mt-1 text-center text-[10px] text-muted-foreground">Hover or tap a point to inspect progress</p>
               </div>
