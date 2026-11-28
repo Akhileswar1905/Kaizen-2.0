@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { format, parseISO } from "date-fns"
-import {
-  ArrowLeft, CalendarDays, CheckCircle2, Circle, Clock3,
+import { CalendarDays, CheckCircle2, Circle, Clock3,
   FolderKanban, Pencil, Plus, Search, Trash2, X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
