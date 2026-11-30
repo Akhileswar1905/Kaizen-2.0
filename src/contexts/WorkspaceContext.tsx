@@ -14,8 +14,10 @@ import {
   DEFAULT_WORKSPACE_SETTINGS,
   MAX_CUSTOM_PAGES,
   MAX_WIDGETS,
+  SECOND_BRAIN_SECTIONS,
   applyOrder,
   newId,
+  withNewSections,
   type DashboardWidget,
   type DashboardSectionId,
   currencySymbol,
@@ -27,6 +29,8 @@ import {
   type CustomPageKind,
   type PageId,
   type WorkspaceSettings,
+  type World,
+  worldOf,
 } from "@/lib/workspace"
 import { planById, type Plan } from "@/lib/plans"
 import { UpgradeDialog } from "@/components/shared/Widgets/UpgradeDialog"
@@ -83,6 +87,9 @@ interface WorkspaceContextType {
   movePage: (id: PageId, direction: -1 | 1) => Promise<Result>
   setCurrency: (currency: string) => Promise<Result>
   setClockVisibility: (device: "mobile" | "desktop", visible: boolean) => Promise<Result>
+  setSecondBrainEnabled: (enabled: boolean) => Promise<Result>
+  /** Turn the immersive brain world on (which also turns Second Brain on) or off. */
+  setWorld: (world: World | null) => Promise<Result>
   createCustomPage: (
     input: NewCustomPage
   ) => Promise<Result & { page?: CustomPage }>
@@ -147,11 +154,17 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let active = true
     if (!user?.id) {
-      setSettings(DEFAULT_WORKSPACE_SETTINGS)
-      setCustomPages([])
-      setPlanRow(null)
-      setIsLoading(false)
-      return
+      // Reset once the effect has settled rather than synchronously inside it.
+      void Promise.resolve().then(() => {
+        if (!active) return
+        setSettings(DEFAULT_WORKSPACE_SETTINGS)
+        setCustomPages([])
+        setPlanRow(null)
+        setIsLoading(false)
+      })
+      return () => {
+        active = false
+      }
     }
 
     const load = async () => {
@@ -258,10 +271,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [pages]
   )
 
+  const world = worldOf(settings.dashboard)
   const isPageVisible = useCallback(
     (id: string) =>
-      id === "dashboard" || visiblePages.some((page) => page.id === id),
-    [visiblePages]
+      id === "dashboard" ||
+      (id === "brain" && world === "brain") ||
+      visiblePages.some((page) => page.id === id),
+    [visiblePages, world]
   )
 
   const setPageHidden = (id: PageId, hidden: boolean) =>
@@ -295,6 +311,28 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           desktop: settings.dashboard.clockVisibility?.desktop ?? true,
           [device]: visible,
         },
+      },
+    })
+
+  const setSecondBrainEnabled = (enabled: boolean) =>
+    saveSettings({
+      ...settings,
+      // The brain world needs Second Brain, so switching it off leaves the world too.
+      dashboard: {
+        ...settings.dashboard,
+        secondBrain: enabled,
+        ...(!enabled && worldOf(settings.dashboard) === "brain" ? { world: null } : {}),
+      },
+    })
+
+  const setWorld = (next: World | null) =>
+    saveSettings({
+      ...settings,
+      dashboard: {
+        ...settings.dashboard,
+        world: next,
+        // the brain world is part of Second Brain
+        ...(next === "brain" ? { secondBrain: true } : {}),
       },
     })
 
@@ -379,12 +417,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const dashboardSections = useMemo<DashboardSection[]>(
     () =>
       applyOrder(
-        DASHBOARD_SECTIONS.map((section) => ({
+        DASHBOARD_SECTIONS.filter(
+          (section) =>
+            (settings.dashboard.secondBrain ?? true) ||
+            !SECOND_BRAIN_SECTIONS.includes(section.id)
+        ).map((section) => ({
           ...section,
           hidden: settings.dashboard.hidden.includes(section.id),
         })),
         (section) => section.id,
-        settings.dashboard.order
+        withNewSections(settings.dashboard.order)
       ),
     [settings.dashboard]
   )
@@ -457,6 +499,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     movePage,
     setCurrency,
     setClockVisibility,
+    setSecondBrainEnabled,
+    setWorld,
     createCustomPage,
     updateCustomPage,
     deleteCustomPage,

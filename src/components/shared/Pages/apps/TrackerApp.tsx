@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
 import { dateKey, streakFrom, todayKey } from "@/lib/pageApps"
+import { useTodayKey } from "@/hooks/useToday"
 import type { TrackerContent } from "@/lib/workspace"
 
 const CHART_DAYS = 14
@@ -36,7 +37,13 @@ export function TrackerApp({
   )
   const [selected, setSelected] = useState(todayKey)
   const [custom, setCustom] = useState("")
-  const today = todayKey()
+  const today = useTodayKey() // rolls over at local midnight
+  const [seenToday, setSeenToday] = useState(today)
+  // Looking at "today" when the day changes? Follow to the new day.
+  if (seenToday !== today) {
+    setSeenToday(today)
+    if (selected === seenToday) setSelected(today)
+  }
   const value = tracker.log[selected] ?? 0
   const goal = Math.max(tracker.goal, 0)
   const progress = goal ? Math.min(100, Math.round((value / goal) * 100)) : 0

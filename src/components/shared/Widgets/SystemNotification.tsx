@@ -45,11 +45,11 @@ export function SystemNotification({
       <div
         role="status"
         className={cn(
-          "pointer-events-auto relative w-full overflow-hidden rounded-2xl border border-border/70 bg-card/95 text-card-foreground shadow-xl shadow-black/10 backdrop-blur-2xl",
+          "relative w-full overflow-hidden rounded-2xl border border-border/70 bg-card/95 text-card-foreground shadow-xl shadow-black/10 backdrop-blur-2xl",
           "animate-in fade-in slide-in-from-top-2 duration-300",
           isLevelUp
-            ? "max-w-md p-7 text-center shadow-2xl zoom-in-95 sm:p-9"
-            : "max-w-[min(24rem,calc(100vw-2rem))] p-4 sm:p-5"
+            ? "pointer-events-auto max-w-md p-7 text-center shadow-2xl zoom-in-95 sm:p-9"
+            : "pointer-events-none max-w-[min(24rem,calc(100vw-2rem))] p-4 sm:p-5"
         )}
       >
         <div className="absolute inset-x-0 top-0 h-0.5 bg-foreground/15" />

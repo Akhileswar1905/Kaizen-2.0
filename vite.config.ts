@@ -11,24 +11,29 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["light_icon.png", "dark_icon.png", "maskable_icon.png"],
+      includeAssets: [
+        "favicon.ico",
+        "favicon-32.png",
+        "apple-touch-icon.png",
+        "light_icon.png",
+      ],
       manifest: {
-        name: "Kaizen - Small Wins, Every Day",
+        name: "Kaizen — Small Wins, Every Day",
         short_name: "Kaizen",
         description: "Track habits, expenses, courses, and daily wins.",
-        theme_color: "#f8f8f8",
+        theme_color: "#1c64d8",
         background_color: "#f8f8f8",
         display: "standalone",
         start_url: ".",
         scope: ".",
         icons: [
           {
-            src: "light_icon.png",
+            src: "icon-192.png",
             sizes: "192x192",
             type: "image/png",
           },
           {
-            src: "dark_icon.png",
+            src: "icon-512.png",
             sizes: "512x512",
             type: "image/png",
           },
@@ -41,7 +46,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
         globPatterns: ["**/*.{js,css,html,ico,png,svg,webp}"],
         runtimeCaching: [
           {
@@ -66,6 +71,19 @@ export default defineConfig({
     alias: {
       "@": path.resolve(__dirname, "./src"),
     },
+  },
+  // The Second Brain's 3D code is only reached through a lazy import, so Vite
+  // can discover these late and re-bundle mid-session ("504 Outdated Optimize
+  // Dep"). Pre-bundling them at startup avoids that.
+  optimizeDeps: {
+    include: [
+      "three",
+      "@react-three/fiber",
+      "@react-three/drei",
+      "three/examples/jsm/lines/LineSegments2.js",
+      "three/examples/jsm/lines/LineSegmentsGeometry.js",
+      "three/examples/jsm/lines/LineMaterial.js",
+    ],
   },
   base: "./",
   build: {

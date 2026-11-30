@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { addDays, format } from "date-fns"
+import { addDays, format, parseISO } from "date-fns"
 import { supabase } from "@/lib/supabase"
 import { useAuth } from "@/contexts/AuthContext"
 import { useWorkspace } from "@/contexts/WorkspaceContext"
 import { dateKey } from "@/lib/pageApps"
+import { useTodayKey } from "@/hooks/useToday"
 
 export type MetricDef = {
   id: string
@@ -43,6 +44,8 @@ export function useDashboardMetrics(live?: {
 }) {
   const { user } = useAuth()
   const userId = user?.id
+  // Changes at local midnight so the series windows and the fetch roll over.
+  const todayKey = useTodayKey()
   const { customPages, formatMoney } = useWorkspace()
   const [expenses, setExpenses] = useState<
     { amount: number; type: string; date: string }[]
@@ -61,8 +64,11 @@ export function useDashboardMetrics(live?: {
 
   const load = useCallback(async () => {
     if (!userId) return
-    const since = format(addDays(new Date(), -HISTORY_DAYS), "yyyy-MM-dd")
-    const today = format(new Date(), "yyyy-MM-dd")
+    const since = format(
+      addDays(parseISO(todayKey), -HISTORY_DAYS),
+      "yyyy-MM-dd"
+    )
+    const today = todayKey
     const [expenseRes, blockRes, logRes, todoRes] = await Promise.all([
       supabase
         .from("expenses")
@@ -95,10 +101,10 @@ export function useDashboardMetrics(live?: {
     if (logRes.data) setFetchedLogs(logRes.data)
     if (todoRes.data) setFetchedTodos(todoRes.data)
     setLoading(false)
-  }, [userId, needsFetchedLiveData])
+  }, [userId, needsFetchedLiveData, todayKey])
 
   useEffect(() => {
-    void load()
+    void Promise.resolve().then(load)
     window.addEventListener("focus", load)
     window.addEventListener("kaizen:time-blocks-changed", load)
     return () => {
@@ -249,12 +255,14 @@ export function useDashboardMetrics(live?: {
       const def = metric(id)
       const values = daily[id] ?? {}
       return Array.from({ length: days }, (_, index) => {
-        const date = dateKey(addDays(new Date(), index - (days - 1) - offset))
+        const date = dateKey(
+          addDays(parseISO(todayKey), index - (days - 1) - offset)
+        )
         const value = values[date]
         return { date, value: value ?? (def?.agg === "avg" ? null : 0) }
       })
     },
-    [daily, metric]
+    [daily, metric, todayKey]
   )
 
   /** The period total (or average) for a metric. */

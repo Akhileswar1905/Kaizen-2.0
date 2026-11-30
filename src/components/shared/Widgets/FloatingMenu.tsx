@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   MoreHorizontal,
   Settings2,
+  Users,
   X,
 } from "lucide-react"
 import { useNotifications } from "@/contexts/NotificationContext"
@@ -17,6 +18,7 @@ interface FloatingMenuProps {
   activeView: string
   onNavigate: (view: ActiveView) => void
   onOpenSettings: () => void
+  onOpenCircles: () => void
 }
 
 export function FloatingMenu({
@@ -24,6 +26,7 @@ export function FloatingMenu({
   activeView,
   onNavigate,
   onOpenSettings,
+  onOpenCircles,
 }: FloatingMenuProps) {
   const [moreOpen, setMoreOpen] = useState(false)
 
@@ -55,8 +58,17 @@ export function FloatingMenu({
     action: openCenter,
   }
 
+  const circlesItem = {
+    label: "Circles",
+    view: "circles" as ActiveView,
+    icon: Users,
+    action: onOpenCircles,
+  }
+  // The guided tour points at these.
+  const tourId: Record<string, string> = { circles: "circles", notifications: "reminders", settings: "customize" }
+
   const mobilePrimary = items.slice(0, 4)
-  const mobileMore = [...items.slice(4), notificationsItem, settingsItem]
+  const mobileMore = [...items.slice(4), circlesItem, notificationsItem, settingsItem]
   // On wider screens the dock shows this many pages; the rest go under "More".
   const DESKTOP_DOCK_PAGES = 10
   const desktopPrimary = items.slice(0, DESKTOP_DOCK_PAGES)
@@ -105,6 +117,7 @@ export function FloatingMenu({
       size="icon"
       title={item.label}
       aria-label={item.label}
+      data-tour={tourId[item.view]}
       aria-current={activeView === item.view ? "page" : undefined}
       onClick={() => navigate(item.action)}
       className={cn(
@@ -139,7 +152,7 @@ export function FloatingMenu({
         </>
       )}
 
-      <div className="kaizen-dock pointer-events-auto flex w-fit max-w-[calc(100vw-1.5rem)] items-center justify-center gap-1 rounded-2xl p-1.5 shadow-xl sm:hidden">
+      <div data-tour="dock" className="kaizen-dock pointer-events-auto flex w-fit max-w-[calc(100vw-1.5rem)] items-center justify-center gap-1 rounded-2xl p-1.5 shadow-xl sm:hidden">
         {mobilePrimary.map((item) => renderIconButton(item, true))}
         <Button
           variant="ghost"
@@ -163,7 +176,7 @@ export function FloatingMenu({
         </Button>
       </div>
 
-      <div className="kaizen-dock pointer-events-auto hidden max-w-[calc(100vw-1.5rem)] items-end gap-1.5 rounded-2xl p-2 sm:flex sm:gap-2 sm:p-2.5">
+      <div data-tour="dock" className="kaizen-dock pointer-events-auto hidden max-w-[calc(100vw-1.5rem)] items-end gap-1.5 rounded-2xl p-2 sm:flex sm:gap-2 sm:p-2.5">
         {desktopPrimary.map((item) => renderIconButton(item))}
         {desktopMore.length > 0 && (
           <Button
@@ -191,6 +204,7 @@ export function FloatingMenu({
           className="mx-0.5 h-8 w-px self-center bg-border/70"
           aria-hidden
         />
+        {renderIconButton(circlesItem)}
         {renderIconButton(notificationsItem)}
         {renderIconButton(settingsItem)}
       </div>

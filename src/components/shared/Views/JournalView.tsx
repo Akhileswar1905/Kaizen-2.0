@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -12,20 +12,33 @@ import {
   PenLine,
 } from "lucide-react"
 import { useTracker } from "@/hooks/useTracker"
+import { useTodayKey } from "@/hooks/useToday"
 import { format, parseISO } from "date-fns"
 import { cn } from "@/lib/utils"
 
 export function JournalView({ onBack }: { onBack: () => void }) {
   const { journals, saveJournalEntry, isSavingJournal } = useTracker()
 
-  const todayStr = format(new Date(), "yyyy-MM-dd")
+  // Rolls over at local midnight. The entry being edited stays put (so text
+  // typed across midnight is never swapped out); today's entry appears in the list.
+  const todayStr = useTodayKey()
   const [activeDate, setActiveDate] = useState(todayStr)
   const [journalText, setJournalText] = useState("")
 
-  useEffect(() => {
+  // Reload the editor text whenever the active day or the fetched entries change.
+  const [syncedSource, setSyncedSource] = useState<{
+    activeDate: string
+    journals: typeof journals
+  } | null>(null)
+  if (
+    syncedSource === null ||
+    syncedSource.activeDate !== activeDate ||
+    syncedSource.journals !== journals
+  ) {
+    setSyncedSource({ activeDate, journals })
     const entry = journals.find((j) => j.entry_date === activeDate)
     setJournalText(entry ? entry.content : "")
-  }, [activeDate, journals])
+  }
 
   const handleSave = () => {
     saveJournalEntry(activeDate, journalText)

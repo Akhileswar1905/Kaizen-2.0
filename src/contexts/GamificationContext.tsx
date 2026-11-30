@@ -20,10 +20,21 @@ import {
 import { SystemNotification } from "@/components/shared/Widgets/SystemNotification"
 import { format, subDays } from "date-fns"
 
+interface GamificationEventResult {
+  xpGained: number
+  statGained: { label: string; value: number }
+  newLevel: number
+  leveledUp: boolean
+}
+
 interface GamificationContextType {
   playerStats: PlayerStats | null
-  triggerGamificationEvent: (event: GamificationEvent) => Promise<any>
-  subtractGamificationPoints: (event: GamificationEvent) => Promise<any>
+  triggerGamificationEvent: (
+    event: GamificationEvent
+  ) => Promise<GamificationEventResult | null>
+  subtractGamificationPoints: (
+    event: GamificationEvent
+  ) => Promise<true | null>
   recalculateAndSyncStats: () => Promise<PlayerStats | null>
   showNotification: (config: {
     message: string
@@ -82,7 +93,7 @@ export function GamificationProvider({
 
   useEffect(() => {
     if (userId !== "anonymous") {
-      fetchPlayerStats()
+      void Promise.resolve().then(fetchPlayerStats)
     }
   }, [userId, fetchPlayerStats])
 
@@ -159,8 +170,8 @@ export function GamificationProvider({
     const mapping = XP_MAPPING[event.type]
     const statIncrease = calculateStatIncrease(event)
 
-    let newXp = Math.max(0, playerStats.xp - mapping.xp)
-    let newLevel = playerStats.level
+    const newXp = Math.max(0, playerStats.xp - mapping.xp)
+    const newLevel = playerStats.level
 
     const updatedStats = {
       ...playerStats,

@@ -4,6 +4,7 @@ import { format, parseISO } from "date-fns"
 import { CopyPlus, Eye, Link2Off, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { supabase } from "@/lib/supabase"
+import { usePageMeta } from "@/hooks/usePageMeta"
 import { useAuth } from "@/contexts/AuthContext"
 import { useWorkspace } from "@/contexts/WorkspaceContext"
 import {
@@ -37,6 +38,8 @@ export function SharedPageView() {
   )
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  usePageMeta(page?.title ?? "Shared page", { noindex: true })
 
   useEffect(() => {
     let active = true

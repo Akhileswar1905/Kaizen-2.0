@@ -296,9 +296,6 @@
 .kaizen-traffic-lights span:nth-child(1) { background:#ff6058; }
 .kaizen-traffic-lights span:nth-child(2) { background:#ffbd2e; }
 .kaizen-traffic-lights span:nth-child(3) { background:#28c840; }
-.kaizen-dock { border:1px solid color-mix(in oklch, var(--border) 75%, transparent); background:color-mix(in oklch, var(--card) 78%, transparent); box-shadow:0 14px 40px -18px oklch(0.12 0.02 260 / 0.34); backdrop-filter:blur(24px) saturate(1.35); }
-.kaizen-dock button { transition:transform 160ms ease, background-color 160ms ease, color 160ms ease; }
-.kaizen-dock button:hover { transform:translateY(-4px); }
 .kaizen-stat-card { border-color:color-mix(in oklch, var(--border) 75%, transparent) !important; background:color-mix(in oklch, var(--card) 82%, transparent) !important; box-shadow:0 8px 26px -20px oklch(0.12 0.02 260 / 0.35); backdrop-filter:blur(18px); }
 .kaizen-habit-card { border-color:color-mix(in oklch, var(--border) 75%, transparent) !important; background:color-mix(in oklch, var(--card) 86%, transparent) !important; box-shadow:0 8px 28px -22px oklch(0.12 0.02 260 / 0.3); }
 .kaizen-auth-window { border:1px solid color-mix(in oklch, var(--border) 78%, transparent); border-radius:1.5rem; background:color-mix(in oklch, var(--card) 88%, transparent); box-shadow:0 28px 90px -48px oklch(0.16 0.025 260 / 0.45); backdrop-filter:blur(28px) saturate(1.25); }
@@ -309,12 +306,8 @@
 .kaizen-window { margin-inline:auto; min-height:calc(100svh - 4rem); }
 .kaizen-stat-card { border-radius:1.35rem !important; background:color-mix(in oklch, var(--card) 94%, transparent) !important; }
 .kaizen-habit-card { border-radius:1.25rem !important; background:color-mix(in oklch, var(--card) 95%, transparent) !important; }
-.kaizen-dock { border-radius:1.35rem; padding:0.55rem; background:color-mix(in oklch, var(--card) 92%, transparent); box-shadow:0 18px 48px -22px oklch(0.12 0.02 260 / 0.32); }
-.kaizen-dock button { color:var(--foreground); font-weight:700; }
-.kaizen-dock button:hover { transform:translateY(-3px) scale(1.04); background:color-mix(in oklch, var(--primary) 12%, var(--card)); }
 button, input, textarea, select, label, p { font-weight:600; }
 h1,h2,h3,h4,h5,h6 { font-weight:700; letter-spacing:-0.015em; }
-@media (prefers-reduced-motion: reduce) { .kaizen-dock button { transition:none; } .kaizen-dock button:hover { transform:none; } }
 
 /* Section workspaces: each tool feels like its own focused macOS app. */
 .kaizen-page {
@@ -699,31 +692,6 @@ h1,h2,h3,h4,h5,h6 { font-weight:700; letter-spacing:-0.015em; }
 .dark .dsa-workspace .dsa-problem .border-l-amber-500,
 .dark .dsa-workspace .dsa-problem .border-l-rose-500 { border-left-color: oklch(1 0 0 / .2); }
 
-/* Active dock destination: quiet macOS-style selected tile and indicator. */
-.kaizen-dock button.is-active {
-  position: relative;
-  color: var(--foreground);
-  background: color-mix(in oklch,var(--foreground) 10%,var(--card));
-  box-shadow: inset 0 0 0 1px color-mix(in oklch,var(--foreground) 13%,transparent), 0 3px 10px oklch(0 0 0 / .07);
-}
-.kaizen-dock button.is-active::after {
-  content: "";
-  position: absolute;
-  bottom: 3px;
-  left: 50%;
-  width: 4px;
-  height: 4px;
-  border-radius: 999px;
-  background: currentColor;
-  opacity: .75;
-  transform: translateX(-50%);
-}
-.dark .kaizen-dock button.is-active {
-  background: oklch(1 0 0 / .13);
-  box-shadow: inset 0 0 0 1px oklch(1 0 0 / .13), 0 3px 12px oklch(0 0 0 / .24);
-}
-
-
 /* Wider, less constrained workspaces across the app. */
 .kaizen-window { max-width: 1440px !important; }
 .kaizen-page > * { width: min(100%, 1440px); }
@@ -867,22 +835,9 @@ h1,h2,h3,h4,h5,h6 { font-weight:700; letter-spacing:-0.015em; }
 .dark .learning-task-row.is-complete .learning-task-check { color: var(--primary); }
 
 /* macOS-style translucent chrome and quiet selected states. */
-.kaizen-dock,
 .kaizen-auth-window {
   backdrop-filter: blur(28px) saturate(1.35);
 }
-.kaizen-dock button.is-active {
-  color: var(--primary);
-  background: color-mix(in oklch, var(--primary) 10%, var(--card));
-  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 15%, transparent);
-}
-.kaizen-dock button.is-active::after { background: var(--primary); }
-.dark .kaizen-dock button.is-active {
-  color: oklch(0.74 0.14 255);
-  background: oklch(0.68 0.17 255 / 0.14);
-  box-shadow: inset 0 0 0 1px oklch(0.68 0.17 255 / 0.2);
-}
-
 /* Mobile workspaces should feel native and edge-to-edge, not like
    a desktop window shrunk onto a phone screen. Keep the floating
    macOS window treatment for larger screens only. */
@@ -1022,3 +977,207 @@ h1,h2,h3,h4,h5,h6 { font-weight:700; letter-spacing:-0.015em; }
   letter-spacing: -0.012em;
   text-shadow: 0 0 0.01px currentColor;
 }
+
+
+/* =========================================================
+   macOS REFINEMENTS
+   Crisper window-style radii, hairline separators, system
+   controls, vibrant translucent menus and a magnifying Dock.
+   Colours and the typeface are untouched.
+   ========================================================= */
+
+@theme inline {
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 0.875rem;
+  --radius-3xl: 1.125rem;
+}
+
+:root {
+  --mac-hairline: color-mix(in oklch, var(--foreground) 10%, transparent);
+  --mac-shadow-1: 0 0 0 0.5px oklch(0 0 0 / 0.06), 0 1px 2px oklch(0 0 0 / 0.06);
+  --mac-shadow-menu: 0 0 0 0.5px oklch(0 0 0 / 0.14), 0 10px 40px -8px oklch(0 0 0 / 0.28), 0 2px 8px oklch(0 0 0 / 0.08);
+  --mac-focus: 0 0 0 3.5px color-mix(in oklch, var(--primary) 32%, transparent);
+}
+.dark {
+  --mac-hairline: oklch(1 0 0 / 0.09);
+  --mac-shadow-1: 0 0 0 0.5px oklch(1 0 0 / 0.08), 0 1px 2px oklch(0 0 0 / 0.4);
+  --mac-shadow-menu: 0 0 0 0.5px oklch(1 0 0 / 0.16), 0 12px 44px -8px oklch(0 0 0 / 0.7), 0 2px 8px oklch(0 0 0 / 0.3);
+  --mac-focus: 0 0 0 3.5px color-mix(in oklch, var(--primary) 42%, transparent);
+}
+
+/* Cards read as window panes: hairline edge + a whisper of lift. */
+.kaizen-page [class*="rounded-2xl"][class*="border"]:not(button):not(input):not(table),
+.kaizen-page [class*="rounded-xl"][class*="border"][class*="bg-card"],
+[data-slot="card"] {
+  border-color: var(--mac-hairline);
+  box-shadow: var(--mac-shadow-1);
+}
+
+/* Buttons: native-feeling push buttons. */
+[data-slot="button"] { transition: background-color 120ms ease, box-shadow 120ms ease, filter 120ms ease; }
+[data-slot="button"][data-variant="default"] {
+  background-image: linear-gradient(180deg, oklch(1 0 0 / 0.16), oklch(1 0 0 / 0));
+  box-shadow: 0 0 0 0.5px color-mix(in oklch, var(--primary) 70%, black), 0 1px 2px oklch(0 0 0 / 0.18), inset 0 0.5px 0 oklch(1 0 0 / 0.35);
+}
+[data-slot="button"][data-variant="default"]:active:not(:disabled) { filter: brightness(0.92); }
+[data-slot="button"][data-variant="outline"],
+[data-slot="button"][data-variant="secondary"] {
+  border-color: var(--mac-hairline);
+  box-shadow: var(--mac-shadow-1);
+}
+[data-slot="button"][data-variant="outline"]:active:not(:disabled) { background: color-mix(in oklch, var(--foreground) 7%, var(--card)); }
+[data-slot="button"][data-variant="ghost"]:hover { background: color-mix(in oklch, var(--foreground) 7%, transparent); }
+
+/* Text fields: hairline border, the system focus ring. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+textarea,
+[data-slot="select-trigger"] {
+  border-color: var(--mac-hairline);
+  box-shadow: inset 0 1px 1px oklch(0 0 0 / 0.04);
+  transition: box-shadow 140ms ease, border-color 140ms ease;
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):focus-visible,
+textarea:focus-visible,
+[data-slot="select-trigger"]:focus-visible,
+[data-slot="select-trigger"][data-state="open"] {
+  outline: none;
+  border-color: color-mix(in oklch, var(--primary) 70%, var(--border));
+  box-shadow: var(--mac-focus);
+}
+
+/* Segmented controls. */
+[data-slot="tabs-list"] {
+  padding: 2px;
+  border-radius: 0.6rem;
+  background: color-mix(in oklch, var(--foreground) 7%, transparent);
+  box-shadow: inset 0 0 0 0.5px var(--mac-hairline);
+}
+[data-slot="tabs-trigger"] { border-radius: 0.45rem; transition: background-color 140ms ease, box-shadow 140ms ease, color 140ms ease; }
+[data-slot="tabs-trigger"][data-state="active"] {
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 0 0 0.5px oklch(0 0 0 / 0.08), 0 1px 3px oklch(0 0 0 / 0.14);
+}
+.dark [data-slot="tabs-trigger"][data-state="active"] { background: color-mix(in oklch, var(--foreground) 16%, var(--card)); box-shadow: 0 0 0 0.5px oklch(1 0 0 / 0.1), 0 1px 3px oklch(0 0 0 / 0.5); }
+
+/* Menus, popovers and sheets: vibrant glass; the menu highlight is a solid accent. */
+[data-slot="popover-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"],
+[data-slot="select-content"] {
+  border: 0;
+  border-radius: 0.75rem;
+  background: color-mix(in oklch, var(--popover) 93%, transparent);
+  backdrop-filter: blur(28px) saturate(1.8);
+  -webkit-backdrop-filter: blur(28px) saturate(1.8);
+  box-shadow: var(--mac-shadow-menu);
+}
+[data-slot="dropdown-menu-content"],
+[data-slot="select-content"] { padding: 0.3rem; }
+[data-slot="dropdown-menu-item"],
+[data-slot="dropdown-menu-checkbox-item"],
+[data-slot="dropdown-menu-radio-item"],
+[data-slot="dropdown-menu-sub-trigger"],
+[data-slot="select-item"] { border-radius: 0.4rem; }
+[data-slot="dropdown-menu-item"]:not([data-variant="destructive"]):focus,
+[data-slot="dropdown-menu-checkbox-item"]:focus,
+[data-slot="dropdown-menu-radio-item"]:focus,
+[data-slot="dropdown-menu-sub-trigger"]:focus,
+[data-slot="dropdown-menu-sub-trigger"][data-state="open"],
+[data-slot="select-item"]:focus {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+[data-slot="dropdown-menu-item"]:not([data-variant="destructive"]):focus *,
+[data-slot="dropdown-menu-checkbox-item"]:focus *,
+[data-slot="dropdown-menu-radio-item"]:focus *,
+[data-slot="select-item"]:focus * { color: inherit; }
+[data-slot="dropdown-menu-separator"] { background: var(--mac-hairline); margin-inline: 0.4rem; }
+[data-slot="dialog-content"],
+[data-slot="sheet-content"] {
+  border: 0;
+  border-radius: 1rem;
+  background: color-mix(in oklch, var(--popover) 90%, transparent);
+  backdrop-filter: blur(32px) saturate(1.6);
+  -webkit-backdrop-filter: blur(32px) saturate(1.6);
+  box-shadow: var(--mac-shadow-menu);
+}
+[data-slot="dialog-overlay"],
+[data-slot="sheet-overlay"] { background: oklch(0 0 0 / 0.28); }
+.dark [data-slot="dialog-overlay"],
+.dark [data-slot="sheet-overlay"] { background: oklch(0 0 0 / 0.5); }
+
+/* The Dock, as it was: a translucent shelf of icon buttons that lift and magnify. */
+.kaizen-dock { border:1px solid color-mix(in oklch, var(--border) 75%, transparent); background:color-mix(in oklch, var(--card) 78%, transparent); box-shadow:0 14px 40px -18px oklch(0.12 0.02 260 / 0.34); backdrop-filter:blur(24px) saturate(1.35); }
+.kaizen-dock button { transition:transform 160ms ease, background-color 160ms ease, color 160ms ease; }
+.kaizen-dock button:hover { transform:translateY(-4px); }
+.kaizen-dock { border-radius:1.35rem; padding:0.55rem; background:color-mix(in oklch, var(--card) 92%, transparent); box-shadow:0 18px 48px -22px oklch(0.12 0.02 260 / 0.32); }
+.kaizen-dock button { color:var(--foreground); font-weight:700; }
+.kaizen-dock button:hover { transform:translateY(-3px) scale(1.04); background:color-mix(in oklch, var(--primary) 12%, var(--card)); }
+@media (prefers-reduced-motion: reduce) { .kaizen-dock button { transition:none; } .kaizen-dock button:hover { transform:none; } }
+
+/* Active dock destination: quiet macOS-style selected tile and indicator. */
+.kaizen-dock button.is-active {
+  position: relative;
+  color: var(--foreground);
+  background: color-mix(in oklch,var(--foreground) 10%,var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in oklch,var(--foreground) 13%,transparent), 0 3px 10px oklch(0 0 0 / .07);
+}
+.kaizen-dock button.is-active::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: .75;
+  transform: translateX(-50%);
+}
+.dark .kaizen-dock button.is-active {
+  background: oklch(1 0 0 / .13);
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / .13), 0 3px 12px oklch(0 0 0 / .24);
+}
+
+.kaizen-dock button.is-active {
+  color: var(--primary);
+  background: color-mix(in oklch, var(--primary) 10%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 15%, transparent);
+}
+.kaizen-dock button.is-active::after { background: var(--primary); }
+.dark .kaizen-dock button.is-active {
+  color: oklch(0.74 0.14 255);
+  background: oklch(0.68 0.17 255 / 0.14);
+  box-shadow: inset 0 0 0 1px oklch(0.68 0.17 255 / 0.2);
+}
+
+/* The Dock: translucent shelf, icons magnify toward the pointer. */
+.kaizen-dock {
+  border: 0;
+  border-radius: 1.35rem;
+  background: color-mix(in oklch, var(--card) 62%, transparent);
+  backdrop-filter: blur(30px) saturate(1.8);
+  -webkit-backdrop-filter: blur(30px) saturate(1.8);
+  box-shadow: 0 0 0 0.5px var(--mac-hairline), inset 0 0.5px 0 oklch(1 0 0 / 0.4), 0 18px 44px -14px oklch(0 0 0 / 0.38);
+}
+.dark .kaizen-dock { box-shadow: 0 0 0 0.5px oklch(1 0 0 / 0.14), inset 0 0.5px 0 oklch(1 0 0 / 0.1), 0 20px 48px -14px oklch(0 0 0 / 0.75); }
+.kaizen-dock button {
+  transform-origin: 50% 100%;
+  transition: transform 190ms cubic-bezier(0.3, 1.5, 0.5, 1), background-color 140ms ease;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .kaizen-dock button:hover { transform: translateY(-6px) scale(1.28); background: color-mix(in oklch, var(--foreground) 6%, transparent); }
+  .kaizen-dock button:has(+ button:hover),
+  .kaizen-dock button:hover + button { transform: translateY(-3px) scale(1.12); }
+}
+
+/* A plain glass shelf (no magnifying) for the bar shown on pages opened from the immersive brain. */
+.kaizen-shelf { border-radius: 1.35rem; padding: 0.45rem; background: color-mix(in oklch, var(--card) 62%, transparent); backdrop-filter: blur(30px) saturate(1.8); -webkit-backdrop-filter: blur(30px) saturate(1.8); box-shadow: 0 0 0 0.5px var(--mac-hairline), 0 18px 44px -14px oklch(0 0 0 / 0.38); }
+.kaizen-shelf-divider { width: 1px; height: 1.8rem; align-self: center; margin-inline: 0.2rem; background: var(--mac-hairline); }
+
+
+::selection { background: color-mix(in oklch, var(--primary) 30%, transparent); }
+
+.kaizen-page header { border-color: var(--mac-hairline) !important; }

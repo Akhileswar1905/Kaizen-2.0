@@ -19,4 +19,12 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    // Context providers and shadcn primitives intentionally export a hook or
+    // variant helper next to the component; that only affects hot-reload granularity.
+    files: ['src/contexts/**/*.tsx', 'src/components/ui/**/*.tsx'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+    },
+  },
 ])

@@ -36,23 +36,23 @@ export function SystemDesignHub({ onBack }: SystemDesignHubProps) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    if (userId) fetchUserProgress()
-  }, [userId])
+    if (!userId) return
+    const fetchUserProgress = async () => {
+      const { data } = await supabase
+        .from("system_design_progress")
+        .select("module_number, topic_index")
+        .eq("user_id", userId)
 
-  const fetchUserProgress = async () => {
-    const { data } = await supabase
-      .from("system_design_progress")
-      .select("module_number, topic_index")
-      .eq("user_id", userId)
-
-    if (data) {
-      const keys = new Set(
-        data.map((row) => `${row.module_number}-${row.topic_index}`)
-      )
-      setCompletedSet(keys)
+      if (data) {
+        const keys = new Set(
+          data.map((row) => `${row.module_number}-${row.topic_index}`)
+        )
+        setCompletedSet(keys)
+      }
+      setLoading(false)
     }
-    setLoading(false)
-  }
+    fetchUserProgress()
+  }, [userId])
 
   const toggleTopicCompletion = async (moduleId: number, topicIdx: number) => {
     if (!userId) return

@@ -1,4 +1,4 @@
-import { createElement, useState } from "react"
+import { createElement, useMemo, useState } from "react"
 import {
   AlertCircle,
   Check,
@@ -37,6 +37,8 @@ import { GoalsApp } from "../Pages/apps/GoalsApp"
 import { CountdownApp } from "../Pages/apps/CountdownApp"
 import { FlashcardsApp } from "../Pages/apps/FlashcardsApp"
 import { ProjectManagementView } from "./ProjectManagementView"
+import { RelatedStrip } from "../Brain/RelatedStrip"
+import { htmlToPlainText } from "@/lib/brain/related"
 
 const escapeHtml = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -305,6 +307,11 @@ export function CustomPageView({
   const { save, status, error } = usePageAutosave(page.id)
   const [title, setTitle] = useState(page.title)
   const [titleError, setTitleError] = useState<string | null>(null)
+  const pageHtml = page.content.html
+  const pageText = useMemo(
+    () => (pageHtml ? htmlToPlainText(pageHtml) : undefined),
+    [pageHtml]
+  )
 
   const saveTitle = async () => {
     const clean = title.trim()
@@ -371,6 +378,13 @@ export function CustomPageView({
         </header>
 
         <PageBody kind={page.kind} content={page.content} onSave={save} pageId={page.id} />
+
+        {/* The Projects page shows its own related items per project. */}
+        {page.kind !== "projects" && (
+          <RelatedStrip
+            target={{ kind: "page", ref: page.id, title: page.title, body: pageText }}
+          />
+        )}
       </div>
     </main>
   )

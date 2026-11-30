@@ -1,6 +1,7 @@
 import { addDays, subDays } from "date-fns"
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react"
+import { useToday } from "@/hooks/useToday"
 import { startOfWeek, subWeeks, addWeeks, format } from "date-fns"
 import { supabase } from "@/lib/supabase"
 import * as Icons from "lucide-react"
@@ -35,12 +36,27 @@ const stripV2Fields = (fields: Record<string, unknown>) => {
   return rest
 }
 
+export type DsaProblem = {
+  id: string
+  category: string
+  title: string
+  difficulty: string
+  url: string
+}
+
+export type JournalEntry = {
+  user_id?: string
+  entry_date: string
+  content: string
+}
+
 export function useTracker() {
   const IconMap = useMemo(() => {
-    return Object.keys(Icons).filter((key) => {
+    const iconExports = Icons as unknown as Record<string, unknown>
+    return Object.keys(iconExports).filter((key) => {
       return (
-        typeof (Icons as any)[key] === "object" ||
-        typeof (Icons as any)[key] === "function"
+        typeof iconExports[key] === "object" ||
+        typeof iconExports[key] === "function"
       )
     })
   }, [])
@@ -63,9 +79,23 @@ export function useTracker() {
   // Set when the database is missing the columns from plans_and_habits.sql.
   const [habitUpgradeNeeded, setHabitUpgradeNeeded] = useState(false)
 
-  const [currentWeekStart, setCurrentWeekStart] = useState(
-    () => startOfWeek(new Date(), { weekStartsOn: 1 }) // 1 = Monday
+  // "Today" follows the local clock (re-renders at midnight / on resume).
+  const today = useToday()
+  const thisWeekStart = useMemo(
+    () => startOfWeek(today, { weekStartsOn: 1 }), // 1 = Monday
+    [today]
   )
+  const [currentWeekStart, setCurrentWeekStart] = useState(thisWeekStart)
+  const [seenWeekStart, setSeenWeekStart] = useState(thisWeekStart)
+  // A new week began (Monday rollover). If the user was looking at the week
+  // that just ended, move along with the calendar; if they had navigated
+  // elsewhere, leave them there. Adjusting state during render is the
+  // supported alternative to a setState-in-effect.
+  if (seenWeekStart.getTime() !== thisWeekStart.getTime()) {
+    setSeenWeekStart(thisWeekStart)
+    if (currentWeekStart.getTime() === seenWeekStart.getTime())
+      setCurrentWeekStart(thisWeekStart)
+  }
   const [isLoading, setIsLoading] = useState(true)
 
   const [sundayReview, setSundayReview] = useState({
@@ -74,12 +104,12 @@ export function useTracker() {
   })
   const [isSavingReview, setIsSavingReview] = useState(false)
 
-  const [dsaData, setDsaData] = useState<Record<string, any[]>>({})
+  const [dsaData, setDsaData] = useState<Record<string, DsaProblem[]>>({})
   const [dsaCompleted, setDsaCompleted] = useState<string[]>([])
   // Add state to store cached notes from the DB: { "problem_id": "notes content" }
   const [dsaNotes, setDsaNotes] = useState<Record<string, string>>({})
 
-  const [journals, setJournals] = useState<any[]>([])
+  const [journals, setJournals] = useState<JournalEntry[]>([])
   const [isSavingJournal, setIsSavingJournal] = useState(false)
 
   const [activeView, setActiveView] = useState<ActiveView>("dashboard")
@@ -214,7 +244,7 @@ export function useTracker() {
   let dsaStreak = 0
 
   if (dsaHabit) {
-    let checkDate = new Date() // Start today
+    let checkDate = today // Start today
     let dateStr = format(checkDate, "yyyy-MM-dd")
 
     // If today is NOT checked yet, give them grace and start counting from yesterday
@@ -231,7 +261,7 @@ export function useTracker() {
     }
   }
 
-  const addHabit = async (newHabit: any) => {
+  const addHabit = async (newHabit: Partial<Habit>) => {
     const insert = (fields: Record<string, unknown>) =>
       supabase
         .from("habits")
@@ -251,11 +281,12 @@ export function useTracker() {
       return
     }
 
-    // Immediately add it to the UI without refreshing the page
-    setHabits([...habits, data])
+    // Immediately add it to the UI without refreshing the page. Functional
+    // update: several habits can be added back to back (onboarding does).
+    setHabits((prev) => [...prev, data])
   }
 
-  const updateHabit = async (habitId: string, updates: any) => {
+  const updateHabit = async (habitId: string, updates: Partial<Habit>) => {
     const update = (fields: Record<string, unknown>) =>
       supabase
         .from("habits")
@@ -277,7 +308,7 @@ export function useTracker() {
     }
 
     // Update state immediately
-    setHabits(habits.map((h) => (h.id === habitId ? data : h)))
+    setHabits((prev) => prev.map((h) => (h.id === habitId ? data : h)))
   }
 
   const deleteHabit = async (habitId: string) => {
@@ -293,7 +324,7 @@ export function useTracker() {
     }
 
     // Remove from state immediately
-    setHabits(habits.filter((h) => h.id !== habitId))
+    setHabits((prev) => prev.filter((h) => h.id !== habitId))
   }
 
   const saveWeeklyReview = async (winText: string, adjustText: string) => {
@@ -442,7 +473,7 @@ export function useTracker() {
           acc[curr.category].push(curr)
           return acc
         },
-        {} as Record<string, any[]>
+        {} as Record<string, DsaProblem[]>
       )
 
       setDsaData(grouped)
@@ -577,7 +608,9 @@ export function useTracker() {
   const playSystemAlarm = useCallback(() => {
     try {
       const AudioContext =
-        window.AudioContext || (window as any).webkitAudioContext
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof window.AudioContext })
+          .webkitAudioContext
 
       if (!AudioContext) return
 
@@ -807,20 +840,23 @@ export function useTracker() {
   )
 
   // 3. Timer Engine (Optimized)
+  // Only whether time remains matters here, not the exact value, so the
+  // interval is not restarted every second.
+  const hasPomoTimeLeft = pomoTimeLeft > 0
   useEffect(() => {
-    let interval: any
+    let interval: ReturnType<typeof setInterval> | undefined
 
     // We only create the interval if it's active AND time is greater than 0.
-    if (isPomoActive && pomoTimeLeft > 0) {
+    if (isPomoActive && hasPomoTimeLeft) {
       interval = setInterval(() => {
         setPomoTimeLeft((prev) => prev - 1)
       }, 1000)
     }
 
     return () => clearInterval(interval)
-    // The trick here is using `pomoTimeLeft > 0` as a boolean dependency.
+    // The trick here is using `hasPomoTimeLeft` as a boolean dependency.
     // It prevents the interval from restarting every single second!
-  }, [isPomoActive, pomoTimeLeft > 0])
+  }, [isPomoActive, hasPomoTimeLeft])
 
   // 4. Handle Time Completion
   useEffect(() => {
@@ -887,7 +923,7 @@ export function useTracker() {
     fetchWeekData()
     fetchDsaProgress()
     recalculateAndSyncStats()
-  }, [fetchWeekData, fetchDsaProgress])
+  }, [fetchWeekData, fetchDsaProgress, recalculateAndSyncStats])
 
   return {
     IconMap,

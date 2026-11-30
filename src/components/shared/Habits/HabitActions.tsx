@@ -28,10 +28,12 @@ import { MoreVertical, Edit2, Trash2, Archive } from "lucide-react"
 import { IconPicker } from "../Widgets/IconPicker"
 import { HabitKaizenFields } from "./HabitKaizenFields"
 import { kaizenValuesOf } from "@/lib/habits"
+import type { Habit } from "@/hooks/useTracker"
+import type { HabitUpdates } from "./AddHabit"
 
 interface HabitActionsProps {
-  habit: any
-  onUpdate: (id: string, updates: any) => void
+  habit: Habit
+  onUpdate: (id: string, updates: HabitUpdates) => void
   onDelete: (id: string) => void
   /** Other habits, offered for habit stacking. */
   habitTitles?: string[]

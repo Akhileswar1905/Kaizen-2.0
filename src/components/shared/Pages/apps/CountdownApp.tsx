@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
-import { daysUntil, nextOccurrence, todayKey } from "@/lib/pageApps"
+import { daysUntil, nextOccurrence } from "@/lib/pageApps"
+import { useTodayKey } from "@/hooks/useToday"
 import {
   newId,
   type CountdownContent,
@@ -19,6 +20,8 @@ export function CountdownApp({
   initial?: CountdownContent
   onChange: (countdown: CountdownContent) => void
 }) {
+  // Re-render at local midnight so "days left" stays right.
+  const today = useTodayKey()
   const [content, setContent] = useState<CountdownContent>(
     () => initial ?? { events: [] }
   )
@@ -194,7 +197,7 @@ export function CountdownApp({
       {hero && (
         <p className="text-center text-xs text-muted-foreground">
           {upcoming.length} upcoming · today is{" "}
-          {format(parseISO(todayKey()), "d MMMM yyyy")}
+          {format(parseISO(today), "d MMMM yyyy")}
         </p>
       )}
     </div>

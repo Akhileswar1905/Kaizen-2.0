@@ -31,22 +31,23 @@ export function VarsityTracker() {
 
   useEffect(() => {
     if (!user) return
-    fetchProgress()
-  }, [user])
 
-  const fetchProgress = async () => {
-    const { data, error } = await supabase
-      .from("varsity_progress")
-      .select("module_number, chapter_number")
+    const fetchProgress = async () => {
+      const { data, error } = await supabase
+        .from("varsity_progress")
+        .select("module_number, chapter_number")
 
-    if (!error && data) {
-      const formatted = new Set(
-        data.map((row) => `${row.module_number}-${row.chapter_number}`)
-      )
-      setCompletedSet(formatted)
+      if (!error && data) {
+        const formatted = new Set(
+          data.map((row) => `${row.module_number}-${row.chapter_number}`)
+        )
+        setCompletedSet(formatted)
+      }
+      setLoading(false)
     }
-    setLoading(false)
-  }
+
+    void fetchProgress()
+  }, [user])
 
   const toggleChapter = async (
     moduleId: number,

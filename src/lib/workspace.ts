@@ -15,7 +15,14 @@ export type BuiltInPageId =
   | "time-audit"
 
 export type PageId = BuiltInPageId | `custom:${string}`
-export type ActiveView = "dashboard" | PageId
+/** The immersive world: the Second Brain as the whole screen. */
+export type World = "brain"
+
+/** Which world is on. Anything else saved before (the retired house) counts as off. */
+export const worldOf = (dashboard: { world?: string | null }): World | null =>
+  dashboard.world === "brain" ? "brain" : null
+
+export type ActiveView = "dashboard" | "brain" | PageId
 
 // "notes" and "checklist" are legacy kinds; both now open in the page editor.
 export type DocumentKind = "page" | "table" | "board"
@@ -135,7 +142,7 @@ export type WorkspaceSettings = {
   hidden_pages: string[]
   page_order: string[]
   currency: string
-  dashboard: { order: string[]; hidden: string[]; widgets?: DashboardWidget[]; clockVisibility?: { mobile: boolean; desktop: boolean } }
+  dashboard: { order: string[]; hidden: string[]; widgets?: DashboardWidget[]; clockVisibility?: { mobile: boolean; desktop: boolean }; /** Second Brain (search, capture, related, pulse, graph). On unless switched off. */ secondBrain?: boolean; /** The immersive Second Brain world, when switched on. Off (null) unless chosen. */ world?: World | null }
 }
 
 export type WidgetType = "stat" | "chart" | "meter" | "note" | "countdown" | "focus"
@@ -241,6 +248,7 @@ export const MAX_CUSTOM_PAGES = 8
 
 export type DashboardSectionId =
   | "quick-actions"
+  | "pulse"
   | "widgets"
   | "momentum"
   | "today"
@@ -260,6 +268,12 @@ export const DASHBOARD_SECTIONS: {
     label: "Quick actions",
     description: "Shortcuts to add tasks, habits and money",
     icon: "Zap",
+  },
+  {
+    id: "pulse",
+    label: "Daily pulse",
+    description: "What deserves your attention today",
+    icon: "Activity",
   },
   {
     id: "widgets",
@@ -304,6 +318,30 @@ export const DASHBOARD_SECTIONS: {
     icon: "Activity",
   },
 ]
+
+/** Sections that belong to the Second Brain suite: hidden everywhere when it is switched off. */
+export const SECOND_BRAIN_SECTIONS: DashboardSectionId[] = ["pulse"]
+
+/** Sections added after users saved an order slot in after this neighbour instead of piling up at the end. */
+const SECTION_AFTER: Partial<Record<DashboardSectionId, DashboardSectionId>> = {
+  pulse: "quick-actions",
+}
+
+/**
+ * A saved dashboard order, with sections newer than the save inserted next to
+ * their natural neighbour. An empty order (never customised) is left alone: the
+ * default list order already puts them in place.
+ */
+export function withNewSections(order: string[]): string[] {
+  if (order.length === 0) return order
+  const next = [...order]
+  for (const [id, after] of Object.entries(SECTION_AFTER)) {
+    if (next.includes(id)) continue
+    const at = next.indexOf(after)
+    next.splice(at === -1 ? 0 : at + 1, 0, id)
+  }
+  return next
+}
 
 /** Sorts ids by a saved order; ids not in the saved order keep their default position after it. */
 export function applyOrder<T>(

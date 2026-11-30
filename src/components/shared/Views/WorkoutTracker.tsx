@@ -612,31 +612,37 @@ export function WorkoutTracker({ onBack }: WorkoutTrackerProps) {
     return stats
   }, [exercises])
 
-  useEffect(() => {
-    if (user) fetchUserData()
-  }, [user])
-
-  const fetchUserData = async () => {
-    setIsLoading(true)
-
-    const { data: logsData, error: logsError } = await supabase
-      .from("calisthenics_logs")
-      .select("*")
-      .order("created_at", { ascending: false })
-    if (!logsError && logsData) setExercises(logsData)
-
-    const { data: statsData, error: statsError } = await supabase
-      .from("player_stats")
-      .select("strength")
-      .eq("user_id", user?.id)
-      .maybeSingle()
-
-    if (!statsError && statsData) {
-      setStrengthPoints(statsData.strength || 0)
-    }
-
-    setIsLoading(false)
+  // Show the loading state again whenever the signed-in user changes (derived
+  // during render so the effect below only has to fetch).
+  const [loadingForUser, setLoadingForUser] = useState(user)
+  if (user !== loadingForUser) {
+    setLoadingForUser(user)
+    if (user) setIsLoading(true)
   }
+
+  useEffect(() => {
+    if (!user) return
+    const fetchUserData = async () => {
+      const { data: logsData, error: logsError } = await supabase
+        .from("calisthenics_logs")
+        .select("*")
+        .order("created_at", { ascending: false })
+      if (!logsError && logsData) setExercises(logsData)
+
+      const { data: statsData, error: statsError } = await supabase
+        .from("player_stats")
+        .select("strength")
+        .eq("user_id", user.id)
+        .maybeSingle()
+
+      if (!statsError && statsData) {
+        setStrengthPoints(statsData.strength || 0)
+      }
+
+      setIsLoading(false)
+    }
+    fetchUserData()
+  }, [user])
 
   const handleAddExercise = async (e: React.FormEvent) => {
     e.preventDefault()
