@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react"
+import { useState, useMemo } from "react"
 import {
   format,
   addDays,
@@ -44,11 +44,26 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useTodos } from "@/hooks/useTodos"
+import { useToday } from "@/hooks/useToday"
+import { EmptyState } from "@/components/shared/Widgets/EmptyState"
 
 export function PlannerView() {
   const [viewMode, setViewMode] = useState<"daily" | "calendar">("daily")
-  const [currentDate, setCurrentDate] = useState(new Date())
-  const [calendarMonth, setCalendarMonth] = useState(new Date())
+  // Start of the local day; changes at midnight.
+  const today = useToday()
+  const todayStr = format(today, "yyyy-MM-dd")
+  const [currentDate, setCurrentDate] = useState(today)
+  const [calendarMonth, setCalendarMonth] = useState(today)
+  // When the day rolls over, a user who was looking at "today" follows to the
+  // new day; anyone browsing another date stays where they are.
+  const [seenTodayStr, setSeenTodayStr] = useState(todayStr)
+  if (seenTodayStr !== todayStr) {
+    setSeenTodayStr(todayStr)
+    if (format(currentDate, "yyyy-MM-dd") === seenTodayStr) {
+      setCurrentDate(today)
+      setCalendarMonth(today)
+    }
+  }
   const [selectedTodoId, setSelectedTodoId] = useState<string | null>(null)
 
   // Dialog State (add task)
@@ -64,9 +79,11 @@ export function PlannerView() {
 
   // Leaving edit mode whenever the selected task changes (or is deselected)
   // avoids stale edits bleeding into a different task.
-  useEffect(() => {
+  const [editingForTodoId, setEditingForTodoId] = useState(selectedTodoId)
+  if (editingForTodoId !== selectedTodoId) {
+    setEditingForTodoId(selectedTodoId)
     setIsEditingDetail(false)
-  }, [selectedTodoId])
+  }
 
   // Backed by Supabase — see useTodos.ts for the table schema and RLS policy.
   const { todos, loading, error, addTodo, toggleTodo, updateTodo, deleteTodo } =
@@ -87,13 +104,15 @@ export function PlannerView() {
   // date is currently selected — otherwise navigating away from an empty
   // day strands you with no way back to it.
   const dayRail = useMemo(() => {
-    const todayStr = format(new Date(), "yyyy-MM-dd")
-    const tomorrowStr = format(addDays(new Date(), 1), "yyyy-MM-dd")
+    const tomorrowStr = format(
+      addDays(new Date(`${todayStr}T00:00:00`), 1),
+      "yyyy-MM-dd"
+    )
     const uniqueDates = Array.from(
       new Set([...todos.map((t) => t.date), todayStr, tomorrowStr, dateStr])
     ).sort()
     return uniqueDates.map((d) => new Date(`${d}T00:00:00`))
-  }, [todos, dateStr])
+  }, [todos, dateStr, todayStr])
 
   const countForDay = (day: Date) => {
     const key = format(day, "yyyy-MM-dd")
@@ -311,8 +330,8 @@ export function PlannerView() {
                     {dayRail.map((day) => {
                       const { total, completed } = countForDay(day)
                       const selected = isSameDay(day, currentDate)
-                      const today = isSameDay(day, new Date())
-                      const tomorrow = isSameDay(day, addDays(new Date(), 1))
+                      const isTodayDay = isSameDay(day, today)
+                      const tomorrow = isSameDay(day, addDays(today, 1))
                       return (
                         <button
                           key={day.toISOString()}
@@ -333,7 +352,7 @@ export function PlannerView() {
                                   : "text-muted-foreground/70"
                               )}
                             >
-                              {today
+                              {isTodayDay
                                 ? "Today"
                                 : tomorrow
                                   ? "Tomorrow"
@@ -371,9 +390,9 @@ export function PlannerView() {
                       <CalendarDays className="h-4 w-4 text-muted-foreground/70" />
                       <div>
                         <h2 className="text-base font-bold tracking-tight">
-                          {isSameDay(currentDate, new Date())
+                          {isSameDay(currentDate, today)
                             ? "Today"
-                            : isSameDay(currentDate, addDays(new Date(), 1))
+                            : isSameDay(currentDate, addDays(today, 1))
                               ? "Tomorrow"
                               : format(currentDate, "EEEE")}
                         </h2>
@@ -417,11 +436,11 @@ export function PlannerView() {
                               <DialogTitle>New Task</DialogTitle>
                               <DialogDescription>
                                 Add a specific execution goal for{" "}
-                                {isSameDay(currentDate, new Date())
+                                {isSameDay(currentDate, today)
                                   ? "today"
                                   : isSameDay(
                                         currentDate,
-                                        addDays(new Date(), 1)
+                                        addDays(today, 1)
                                       )
                                     ? "tomorrow"
                                     : format(currentDate, "MMM do")}
@@ -500,12 +519,16 @@ export function PlannerView() {
                     {/* Todo list */}
                     <div className="flex w-full flex-col border-b border-border/40 sm:w-64 sm:shrink-0 sm:border-r sm:border-b-0">
                       {activeTodos.length === 0 ? (
-                        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-10 text-center">
-                          <CheckCircle2 className="h-7 w-7 text-muted-foreground/30" />
-                          <p className="text-xs font-medium text-muted-foreground">
-                            No tasks scheduled for this day.
-                          </p>
-                        </div>
+                        <EmptyState
+                          className="flex-1"
+                          icon={CheckCircle2}
+                          title="No tasks for this day"
+                          description="Plan a few small things worth doing."
+                          action={{
+                            label: "Add a task",
+                            onClick: () => setIsDialogOpen(true),
+                          }}
+                        />
                       ) : (
                         <ul className="flex-1 divide-y divide-border/30 overflow-y-auto">
                           {activeTodos.map((todo) => {
@@ -788,7 +811,7 @@ export function PlannerView() {
                   {calendarDays.map((day) => {
                     const isCurrentMonth = isSameMonth(day, calendarMonth)
                     const isSelected = isSameDay(day, currentDate)
-                    const isToday = isSameDay(day, new Date())
+                    const isToday = isSameDay(day, today)
                     const { total, completed } = countForDay(day)
 
                     return (

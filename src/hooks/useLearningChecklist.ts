@@ -31,17 +31,18 @@ export function useLearningChecklist() {
   const [items, setItems] = useState<LearningChecklistItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const userId = user?.id
 
   const loadItems = useCallback(async () => {
-    if (!user?.id) { setItems([]); setIsLoading(false); return }
+    if (!userId) { setItems([]); setIsLoading(false); return }
     setIsLoading(true); setErrorMessage(null)
-    const { data, error } = await supabase.from("learning_checklist_items").select("*").eq("user_id", user.id).order("sort_order").order("created_at")
+    const { data, error } = await supabase.from("learning_checklist_items").select("*").eq("user_id", userId).order("sort_order").order("created_at")
     if (error) { setErrorMessage(error.message); setIsLoading(false); return }
     const rows = (data ?? []) as Omit<LearningChecklistItem, "subtasks">[]
     const { data: subtaskRows, error: subtaskError } = await supabase
       .from("learning_checklist_subtasks")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .order("sort_order")
       .order("created_at")
     if (subtaskError) { setErrorMessage(subtaskError.message); setIsLoading(false); return }
@@ -51,8 +52,8 @@ export function useLearningChecklist() {
       subtasks: subtasks.filter(subtask => subtask.item_id === item.id),
     })))
     setIsLoading(false)
-  }, [user?.id])
-  useEffect(() => { void loadItems() }, [loadItems])
+  }, [userId])
+  useEffect(() => { void Promise.resolve().then(loadItems) }, [loadItems])
 
   const createItem = async (input: NewItem) => {
     if (!user?.id) return { error: "Sign in to edit your checklist." }

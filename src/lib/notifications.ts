@@ -199,7 +199,7 @@ export async function showSystemNotification(
   const options: NotificationOptions = {
     body,
     tag,
-    icon: "./light_icon.png",
+    icon: "./icon-192.png",
     badge: "./maskable_icon.png",
   }
   try {

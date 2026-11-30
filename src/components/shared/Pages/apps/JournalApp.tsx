@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import { dateKey, streakFrom, todayKey } from "@/lib/pageApps"
+import { useTodayKey } from "@/hooks/useToday"
 import type { JournalContent, JournalEntry, Mood } from "@/lib/workspace"
 import { PageEditor } from "../PageEditor"
 
@@ -116,7 +117,9 @@ export function JournalApp({
   const [selected, setSelected] = useState(todayKey)
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
   const [search, setSearch] = useState("")
-  const today = todayKey()
+  // Local midnight rolls this over. The entry being written stays on its day,
+  // so text typed across midnight is not swapped out.
+  const today = useTodayKey()
   const entry = journal.entries[selected]
 
   const updateEntry = (changes: Partial<JournalEntry>) => {

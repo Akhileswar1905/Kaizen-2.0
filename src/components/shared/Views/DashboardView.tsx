@@ -19,7 +19,10 @@ import type { Habit } from "@/hooks/useTracker"
 import { useWorkspace } from "@/contexts/WorkspaceContext"
 import { useNotifications } from "@/contexts/NotificationContext"
 import { useDashboardMetrics } from "@/hooks/useDashboardMetrics"
+import { useToday } from "@/hooks/useToday"
 import { WidgetCard } from "@/components/shared/Widgets/DashboardWidgets"
+import { EmptyState } from "@/components/shared/Widgets/EmptyState"
+import { PulseCard } from "@/components/shared/Brain/PulseCard"
 import { pageSummary } from "@/lib/pageApps"
 import {
   customPageKindLabel,
@@ -44,7 +47,7 @@ type DashboardProps = {
   logs: Record<string, boolean>
   toggleHabit: (habitId: string, date: Date) => Promise<unknown>
   highestActiveStreak: number
-  dsaData: Record<string, any[]>
+  dsaData: Record<string, { id: string; title?: string }[]>
   dsaCompleted: string[]
   setActiveView: (view: ActiveView) => void
   onOpenStatus: () => void
@@ -107,8 +110,11 @@ export function DashboardView({
   const metrics = useDashboardMetrics({ logs, todos })
   const { items: learningItems, isLoading: learningLoading } =
     useLearningChecklist()
-  const today = new Date()
+  // Start of the local day; stable between renders and rolls over at midnight.
+  const today = useToday()
   const todayKey = format(today, "yyyy-MM-dd")
+  // Time-of-day readings (greeting, "what's left today") need the live clock.
+  const now = new Date()
   const activeHabits = habits.filter((habit) => !habit.is_archived)
   const todayTodos = todos.filter((todo) => todo.date === todayKey)
   const pendingTodos = todayTodos.filter((todo) => !todo.completed)
@@ -122,7 +128,10 @@ export function DashboardView({
     ? Math.round((dailyDone / dailyTotal) * 100)
     : 0
 
-  const weekStart = startOfWeek(today, { weekStartsOn: 1 })
+  const weekStart = useMemo(
+    () => startOfWeek(today, { weekStartsOn: 1 }),
+    [today]
+  )
   const weekDays = Array.from({ length: 7 }, (_, index) =>
     addDays(weekStart, index)
   )
@@ -164,31 +173,43 @@ export function DashboardView({
   )
 
   const { blocks } = useTimeBlocks(weekStart)
-  const nowTime = format(today, "HH:mm")
+  const nowTime = format(now, "HH:mm")
   const todaysBlocks = blocks
     .filter((block) => block.date === todayKey && block.end > nowTime)
     .sort((a, b) => a.start.localeCompare(b.start))
     .slice(0, 3)
 
   const [systemDesignDone, setSystemDesignDone] = useState(0)
-  const [financeEntries, setFinanceEntries] = useState<FinanceEntry[]>([])
-  const [recentTransactions, setRecentTransactions] = useState<FinanceEntry[]>(
+  const [loadedFinanceEntries, setFinanceEntries] = useState<FinanceEntry[]>(
     []
   )
-  const [recentDsaEvents, setRecentDsaEvents] = useState<
+  const [loadedTransactions, setRecentTransactions] = useState<FinanceEntry[]>(
+    []
+  )
+  const [loadedDsaEvents, setRecentDsaEvents] = useState<
     { problem_id: string; created_at: string }[]
   >([])
-  const [financeLoading, setFinanceLoading] = useState(true)
+  const [loadingFinance, setFinanceLoading] = useState(true)
+
+  // Signed out: nothing to show and nothing loading (derived, not stored).
+  const hasUser = Boolean(user?.id)
+  const financeEntries = useMemo(
+    () => (hasUser ? loadedFinanceEntries : []),
+    [hasUser, loadedFinanceEntries]
+  )
+  const recentTransactions = useMemo(
+    () => (hasUser ? loadedTransactions : []),
+    [hasUser, loadedTransactions]
+  )
+  const recentDsaEvents = useMemo(
+    () => (hasUser ? loadedDsaEvents : []),
+    [hasUser, loadedDsaEvents]
+  )
+  const financeLoading = hasUser ? loadingFinance : false
 
   useEffect(() => {
     let active = true
-    if (!user?.id) {
-      setFinanceEntries([])
-      setRecentTransactions([])
-      setRecentDsaEvents([])
-      setFinanceLoading(false)
-      return
-    }
+    if (!user?.id) return
 
     const loadDashboardData = async () => {
       setFinanceLoading(true)
@@ -250,13 +271,15 @@ export function DashboardView({
   const savingsRate = income > 0 ? Math.round((netSavings / income) * 100) : 0
 
   const greeting =
-    today.getHours() < 12
+    now.getHours() < 12
       ? "Good morning."
-      : today.getHours() < 17
+      : now.getHours() < 17
         ? "Good afternoon."
         : "Good evening."
 
-  const activities = useMemo(() => {
+  // Memoized automatically by the React Compiler; `today` is stable until
+  // midnight, so this recomputes when the day rolls over.
+  const activities = (() => {
     const rows: {
       id: string
       title: string
@@ -339,20 +362,21 @@ export function DashboardView({
       )
       .sort((a, b) => b.date.localeCompare(a.date))
       .slice(0, 5)
-  }, [
-    logs,
-    activeHabits,
-    todayKey,
-    todos,
-    recentTransactions,
-    learningItems,
-    recentDsaEvents,
-    dsaData,
-    show,
-  ])
+  })()
 
   // Each dashboard section, keyed by id; the user chooses their order and visibility.
   const sections: Record<DashboardSectionId, ReactNode> = {
+    // The Second Brain switch also removes this from `dashboardSections`, so it is never mounted (or fetched) while off.
+    pulse: (
+      <div data-tour="pulse">
+        <PulseCard
+          habits={habits}
+          logs={logs}
+          todos={todos}
+          setActiveView={setActiveView}
+        />
+      </div>
+    ),
     widgets:
       widgets.length > 0 ? (
         <section className="space-y-4">
@@ -405,7 +429,7 @@ export function DashboardView({
         </button>
       ),
     "quick-actions": (show("planner") || show("habits") || show("finance")) && (
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div data-tour="quick-actions" className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {[
           {
             title: "Add task",
@@ -721,9 +745,20 @@ export function DashboardView({
               </p>
               <div className="mt-4 space-y-3">
                 {activeHabits.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    Add a habit to start building consistency.
-                  </p>
+                  <EmptyState
+                    compact
+                    icon={Icons.Target}
+                    title="No habits yet"
+                    description="Add a habit to start building consistency."
+                    action={
+                      show("habits")
+                        ? {
+                            label: "Add a habit",
+                            onClick: () => setActiveView("habits"),
+                          }
+                        : undefined
+                    }
+                  />
                 ) : (
                   activeHabits.slice(0, 4).map((habit) => {
                     const done = Boolean(logs[habit.id + "-" + todayKey])
@@ -778,9 +813,20 @@ export function DashboardView({
               </p>
               <div className="mt-4 space-y-3">
                 {todaysBlocks.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    No upcoming time blocks.
-                  </p>
+                  <EmptyState
+                    compact
+                    icon={Icons.CalendarClock}
+                    title="No upcoming time blocks"
+                    description="Block out time for what matters today."
+                    action={
+                      show("planner")
+                        ? {
+                            label: "Plan your day",
+                            onClick: () => setActiveView("planner"),
+                          }
+                        : undefined
+                    }
+                  />
                 ) : (
                   todaysBlocks.map((block) => (
                     <div
@@ -868,10 +914,16 @@ export function DashboardView({
               Loading transactions…
             </p>
           ) : recentTransactions.length === 0 ? (
-            <p className="py-3 text-sm text-muted-foreground">
-              No transactions recorded yet. Add income or an expense to get
-              started.
-            </p>
+            <EmptyState
+              compact
+              icon={Icons.Receipt}
+              title="No transactions yet"
+              description="Add income or an expense to get started."
+              action={{
+                label: "Add a transaction",
+                onClick: () => onOpenFinanceTab("expenses"),
+              }}
+            />
           ) : (
             <div className="divide-y divide-border/50">
               {recentTransactions.slice(0, 4).map((entry) => (

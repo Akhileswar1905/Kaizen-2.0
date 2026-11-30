@@ -21,13 +21,28 @@ import {
 import { Plus } from "lucide-react"
 import { IconPicker } from "../Widgets/IconPicker"
 import { HabitKaizenFields } from "./HabitKaizenFields"
-import { EMPTY_KAIZEN_VALUES } from "@/lib/habits"
+import { EMPTY_KAIZEN_VALUES, type TimeOfDay } from "@/lib/habits"
+
+/** The fields submitted when creating or editing a habit. */
+export type HabitFields = {
+  title: string
+  description: string
+  target_days: number
+  icon_name: string
+  identity: string
+  mini_version: string
+  anchor: string
+  time_of_day: TimeOfDay
+}
+
+/** A partial edit of a habit, which may also archive it. */
+export type HabitUpdates = Partial<HabitFields> & { is_archived?: boolean }
 
 export function AddHabitModal({
   onAddHabit,
   habitTitles = [],
 }: {
-  onAddHabit: (habit: any) => void
+  onAddHabit: (habit: HabitFields) => void
   /** Existing habits, offered for habit stacking. */
   habitTitles?: string[]
 }) {

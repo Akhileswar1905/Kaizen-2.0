@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { isDue, reviewCard, todayKey, type Review } from "@/lib/pageApps"
+import { useTodayKey } from "@/hooks/useToday"
 import { newId, type Flashcard, type FlashcardsContent } from "@/lib/workspace"
 
 const REVIEWS: {
@@ -60,6 +61,13 @@ export function FlashcardsApp({
   const [mode, setMode] = useState<"study" | "cards">("study")
   const [revealed, setRevealed] = useState(false)
   const [reviewedToday, setReviewedToday] = useState(0)
+  // New day: due cards are re-evaluated on render and the daily counter resets.
+  const today = useTodayKey()
+  const [seenToday, setSeenToday] = useState(today)
+  if (seenToday !== today) {
+    setSeenToday(today)
+    setReviewedToday(0)
+  }
   const [front, setFront] = useState("")
   const [back, setBack] = useState("")
   const [editingId, setEditingId] = useState<string | null>(null)

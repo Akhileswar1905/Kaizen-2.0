@@ -11,6 +11,9 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent } from "@/components/ui/card"
 import { PageEditor } from "./Pages/PageEditor"
+import { RelatedStrip } from "./Brain/RelatedStrip"
+import { BRAIN_OPEN_EVENT, consumePendingOpen } from "@/lib/brain/items"
+import { htmlToPlainText } from "@/lib/brain/related"
 import {
   Loader2,
   Trash2,
@@ -45,6 +48,7 @@ import {
   isYesterday,
 } from "date-fns"
 import { cn } from "@/lib/utils"
+import { sanitizeHtml } from "@/lib/sanitize"
 import { useGamification } from "@/contexts/GamificationContext"
 import {
   Select,
@@ -222,6 +226,7 @@ function toSnippet(html: string): string {
 /** Renders editable Mermaid source blocks as diagrams in the saved-note preview. */
 export function NoteContentPreview({ html }: { html: string }) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const safeHtml = useMemo(() => sanitizeHtml(html), [html])
 
   useEffect(() => {
     const container = containerRef.current
@@ -292,9 +297,9 @@ export function NoteContentPreview({ html }: { html: string }) {
     return () => {
       cancelled = true
     }
-  }, [html])
+  }, [safeHtml])
 
-  return <div ref={containerRef} dangerouslySetInnerHTML={{ __html: html }} />
+  return <div ref={containerRef} dangerouslySetInnerHTML={{ __html: safeHtml }} />
 }
 
 interface NameFormProps {
@@ -433,7 +438,7 @@ export function NotesTracker() {
 <body>
 <h1>${safeTitle.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</h1>
 <p class="meta">Exported from Kaizen · ${new Date().toLocaleDateString()}</p>
-<article>${note.content}</article>
+<article>${sanitizeHtml(note.content)}</article>
 <script type="module">
   import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
   mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "neutral" });
@@ -497,15 +502,6 @@ export function NotesTracker() {
   const [draftSavedAt, setDraftSavedAt] = useState<Date | null>(null)
   const [hasAvailableDraft, setHasAvailableDraft] = useState(false)
 
-  useEffect(() => {
-    if (user) {
-      fetchNotes()
-      fetchCategories()
-      fetchFolders()
-    }
-    checkExistingDraft()
-  }, [user])
-
   const checkExistingDraft = () => {
     const savedDraft = localStorage.getItem(DRAFT_KEY)
     if (savedDraft) setHasAvailableDraft(true)
@@ -551,26 +547,6 @@ export function NotesTracker() {
   }
 
   // --- API Methods ---
-  const fetchNotes = async (selectId?: string) => {
-    const { data, error } = await supabase
-      .from("notes")
-      .select("*")
-      .order("created_at", { ascending: false })
-
-    if (!error && data) {
-      setNotes(data)
-      if (data.length > 0 && !hasAvailableDraft) {
-        const nextSelected = selectId
-          ? data.find((n) => n.id === selectId)
-          : data[0]
-        handleSelectNote(nextSelected || data[0])
-      } else if (!hasAvailableDraft) {
-        handleInitNewNote()
-      }
-    }
-    setLoading(false)
-  }
-
   const fetchCategories = async () => {
     if (!user) return
     // Include shared/system categories (user_id IS NULL) alongside this user's categories.
@@ -660,6 +636,56 @@ export function NotesTracker() {
     setSelectedFolderId(activeFilterFolder)
     setMobileView("editor")
   }
+
+  const fetchNotes = async (selectId?: string) => {
+    const { data, error } = await supabase
+      .from("notes")
+      .select("*")
+      .order("created_at", { ascending: false })
+
+    if (!error && data) {
+      setNotes(data)
+      // A note picked from search / related items before this page opened.
+      const wanted = selectId ?? consumePendingOpen("note") ?? undefined
+      if (data.length > 0 && (!hasAvailableDraft || wanted)) {
+        const nextSelected = wanted
+          ? data.find((n) => n.id === wanted)
+          : data[0]
+        handleSelectNote(nextSelected || data[0])
+      } else if (!hasAvailableDraft) {
+        handleInitNewNote()
+      }
+    }
+    setLoading(false)
+  }
+
+  // The initial load is keyed on `user` only. The loaders close over render state
+  // (draft flag, categories, ...), so keep the latest ones in a ref and call them
+  // from the effect, which preserves the original "run once per user change" timing.
+  const loadersRef = useRef({
+    fetchNotes,
+    fetchCategories,
+    fetchFolders,
+    checkExistingDraft,
+  })
+  useEffect(() => {
+    loadersRef.current = {
+      fetchNotes,
+      fetchCategories,
+      fetchFolders,
+      checkExistingDraft,
+    }
+  })
+
+  useEffect(() => {
+    const loaders = loadersRef.current
+    if (user) {
+      loaders.fetchNotes()
+      loaders.fetchCategories()
+      loaders.fetchFolders()
+    }
+    loaders.checkExistingDraft()
+  }, [user])
 
   const handleSaveNote = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -768,6 +794,39 @@ export function NotesTracker() {
     activeFilterTag !== "All" ||
     activeFilterFolder !== null
   const showPanel = Boolean(selectedNote) || isEditing
+
+  // Text for "Related": what is on screen now (the unsaved text while editing).
+  const relatedTitle = isEditing ? title : selectedNote?.title
+  const relatedHtml = isEditing ? content : selectedNote?.content
+  const relatedBody = useMemo(
+    () => (relatedHtml ? htmlToPlainText(relatedHtml) : undefined),
+    [relatedHtml]
+  )
+
+  // "Open this note" from search / related items while Notes is already showing.
+  const brainOpenRef = useRef<() => void>(() => {})
+  useEffect(() => {
+    brainOpenRef.current = () => {
+      if (loading) return // the initial load picks the request up itself
+      const wanted = consumePendingOpen("note")
+      if (!wanted) return
+      const note = notes.find((n) => n.id === wanted)
+      if (!note) {
+        void fetchNotes(wanted)
+        return
+      }
+      if (isEditing) saveDraft() // never lose what was being typed
+      if (hasActiveFilters && !filteredNotes.some((n) => n.id === note.id)) {
+        clearFilters()
+      }
+      handleSelectNote(note)
+    }
+  })
+  useEffect(() => {
+    const onOpen = () => brainOpenRef.current()
+    window.addEventListener(BRAIN_OPEN_EVENT, onOpen)
+    return () => window.removeEventListener(BRAIN_OPEN_EVENT, onOpen)
+  }, [])
 
   if (loading) {
     return (
@@ -1300,6 +1359,18 @@ export function NotesTracker() {
                             showTemplates={false}
                           />
                         </div>
+                        {selectedNote && (
+                          <RelatedStrip
+                            className="mb-8"
+                            target={{
+                              kind: "note",
+                              ref: selectedNote.id,
+                              title: relatedTitle,
+                              body: relatedBody,
+                              parentRef: selectedFolderId ?? undefined,
+                            }}
+                          />
+                        )}
                       </form>
                     ) : (
                       <article className="mx-auto flex max-w-3xl flex-col">
@@ -1329,8 +1400,19 @@ export function NotesTracker() {
                             <h2 className="mb-6 border-b border-border/60 pb-6 text-3xl leading-tight font-bold tracking-tight text-balance text-foreground sm:text-4xl">
                               {selectedNote.title}
                             </h2>
-                            <div className="note-preview pb-20 text-[15px] leading-relaxed text-foreground">
+                            <div className="note-preview pb-8 text-[15px] leading-relaxed text-foreground">
                               <NoteContentPreview html={selectedNote.content} />
+                            </div>
+                            <div className="pb-12">
+                              <RelatedStrip
+                                target={{
+                                  kind: "note",
+                                  ref: selectedNote.id,
+                                  title: relatedTitle,
+                                  body: relatedBody,
+                                  parentRef: selectedNote.folder_id ?? undefined,
+                                }}
+                              />
                             </div>
                           </>
                         )}

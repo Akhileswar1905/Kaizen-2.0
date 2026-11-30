@@ -16,6 +16,9 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Switch } from "@/components/ui/switch"
+import { useSecondBrain } from "@/hooks/useSecondBrain"
+import { useWorld } from "@/hooks/useWorld"
 import { Label } from "@/components/ui/label"
 import {
   Dialog,
@@ -28,6 +31,7 @@ import {
 import { cn } from "@/lib/utils"
 import { IconPicker } from "./IconPicker"
 import { WidgetManager } from "./WidgetManager"
+import { AccountPanel } from "./AccountPanel"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useWorkspace, type WorkspacePage } from "@/contexts/WorkspaceContext"
 import {
@@ -38,11 +42,13 @@ import {
 } from "@/lib/workspace"
 import {
   PAGE_TEMPLATES,
+  TEMPLATE_CATEGORIES,
   defaultTitle,
   type PageTemplate,
+  type TemplateCategory,
 } from "@/lib/pageTemplates"
 
-export type SettingsTab = "pages" | "dashboard" | "general"
+export type SettingsTab = "pages" | "dashboard" | "general" | "account"
 
 interface WorkspaceSettingsProps {
   isOpen: boolean
@@ -50,6 +56,8 @@ interface WorkspaceSettingsProps {
   onOpenPage: (id: PageId) => void
   /** Tab shown when the dialog opens (remount with a new key to apply). */
   initialTab?: SettingsTab
+  /** Close this and start the guided tour. */
+  onStartTour?: () => void
 }
 
 type Editing = { mode: "create" } | { mode: "edit"; page: CustomPage }
@@ -59,6 +67,7 @@ export function WorkspaceSettings({
   onClose,
   onOpenPage,
   initialTab = "pages",
+  onStartTour,
 }: WorkspaceSettingsProps) {
   const [tab, setTab] = useState<SettingsTab>(initialTab)
   const { theme, setTheme } = useTheme()
@@ -82,13 +91,31 @@ export function WorkspaceSettings({
     setDashboardSectionHidden,
     moveDashboardSection,
   } = useWorkspace()
+  const secondBrain = useSecondBrain()
+  const world = useWorld()
   const [editing, setEditing] = useState<Editing | null>(null)
   const [deleting, setDeleting] = useState<CustomPage | null>(null)
   const [title, setTitle] = useState("")
   const [iconName, setIconName] = useState("FileText")
   const [template, setTemplate] = useState<PageTemplate>(PAGE_TEMPLATES[0])
+  const [templateQuery, setTemplateQuery] = useState("")
+  const [templateCategory, setTemplateCategory] = useState<
+    "All" | TemplateCategory
+  >("All")
   const [saving, setSaving] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
+
+  const visibleTemplates = PAGE_TEMPLATES.filter((option) => {
+    if (templateCategory !== "All" && option.category !== templateCategory)
+      return false
+    const query = templateQuery.trim().toLowerCase()
+    return (
+      !query ||
+      `${option.name} ${option.description} ${option.category}`
+        .toLowerCase()
+        .includes(query)
+    )
+  })
 
   const run = async (action: () => Promise<{ error: string | null }>) => {
     setSaving(true)
@@ -102,6 +129,8 @@ export function WorkspaceSettings({
     setTitle("")
     setIconName(PAGE_TEMPLATES[0].icon)
     setTemplate(PAGE_TEMPLATES[0])
+    setTemplateQuery("")
+    setTemplateCategory("All")
     setActionError(null)
     setEditing({ mode: "create" })
   }
@@ -185,10 +214,11 @@ export function WorkspaceSettings({
             value={tab}
             onValueChange={(value) => setTab(value as SettingsTab)}
           >
-            <TabsList className="grid w-full grid-cols-3">
+            <TabsList className="grid w-full grid-cols-4">
               <TabsTrigger value="pages">Pages</TabsTrigger>
               <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
               <TabsTrigger value="general">General</TabsTrigger>
+              <TabsTrigger value="account">Account</TabsTrigger>
             </TabsList>
 
             <TabsContent value="pages" className="mt-4">
@@ -443,21 +473,33 @@ export function WorkspaceSettings({
               <section className="space-y-3">
                 <div>
                   <h3 className="text-sm font-bold">Appearance</h3>
-                  <p className="mt-1 text-xs text-muted-foreground">Choose how Kaizen looks on this device.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Choose how Kaizen looks on this device.
+                  </p>
                 </div>
-                <div className="grid grid-cols-3 gap-2" role="group" aria-label="Theme">
-                  {([
-                    { value: "light", label: "Light", Icon: Sun },
-                    { value: "dark", label: "Dark", Icon: Moon },
-                    { value: "system", label: "System", Icon: Monitor },
-                  ] as const).map(({ value, label, Icon }) => (
+                <div
+                  className="grid grid-cols-3 gap-2"
+                  role="group"
+                  aria-label="Theme"
+                >
+                  {(
+                    [
+                      { value: "light", label: "Light", Icon: Sun },
+                      { value: "dark", label: "Dark", Icon: Moon },
+                      { value: "system", label: "System", Icon: Monitor },
+                    ] as const
+                  ).map(({ value, label, Icon }) => (
                     <Button
                       key={value}
                       type="button"
                       variant={theme === value ? "secondary" : "outline"}
                       aria-pressed={theme === value}
                       onClick={() => setTheme(value)}
-                      className={cn("h-auto flex-col gap-2 rounded-xl py-3", theme === value && "border-primary/40 bg-primary/10 text-primary")}
+                      className={cn(
+                        "h-auto flex-col gap-2 rounded-xl py-3",
+                        theme === value &&
+                          "border-primary/40 bg-primary/10 text-primary"
+                      )}
                     >
                       <Icon className="h-4 w-4" />
                       <span className="text-xs">{label}</span>
@@ -475,30 +517,136 @@ export function WorkspaceSettings({
                 <div className="space-y-3 rounded-xl border border-border/60 p-3">
                   <label className="flex cursor-pointer items-center gap-3">
                     <Checkbox
-                      checked={settings.dashboard.clockVisibility?.mobile ?? true}
+                      checked={
+                        settings.dashboard.clockVisibility?.mobile ?? true
+                      }
                       disabled={saving}
                       onCheckedChange={(checked) =>
-                        void run(() => setClockVisibility("mobile", checked === true))
+                        void run(() =>
+                          setClockVisibility("mobile", checked === true)
+                        )
                       }
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold">Mobile</span>
-                      <span className="block text-xs text-muted-foreground">Show the clock on phones and small screens</span>
+                      <span className="block text-sm font-semibold">
+                        Mobile
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        Show the clock on phones and small screens
+                      </span>
                     </span>
                   </label>
                   <label className="flex cursor-pointer items-center gap-3">
                     <Checkbox
-                      checked={settings.dashboard.clockVisibility?.desktop ?? true}
+                      checked={
+                        settings.dashboard.clockVisibility?.desktop ?? true
+                      }
                       disabled={saving}
                       onCheckedChange={(checked) =>
-                        void run(() => setClockVisibility("desktop", checked === true))
+                        void run(() =>
+                          setClockVisibility("desktop", checked === true)
+                        )
                       }
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold">Laptop / desktop</span>
-                      <span className="block text-xs text-muted-foreground">Show the clock on larger screens</span>
+                      <span className="block text-sm font-semibold">
+                        Laptop / desktop
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        Show the clock on larger screens
+                      </span>
                     </span>
                   </label>
+                </div>
+              </section>
+              {onStartTour && (
+                <section className="space-y-3 border-t border-border/60 pt-5">
+                  <div>
+                    <h3 className="text-sm font-bold">Guided tour</h3>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      A one-minute walk through the dashboard, the dock, Circles and Second Brain.
+                    </p>
+                  </div>
+                  <Button type="button" variant="outline" onClick={onStartTour} className="rounded-xl">
+                    Take the tour
+                  </Button>
+                </section>
+              )}
+              <section className="space-y-3 border-t border-border/60 pt-5">
+                <div>
+                  <h3 className="text-sm font-bold">Second Brain</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Search everything with Ctrl/Cmd+K, capture a thought in
+                    seconds, see related notes and pages, and get a daily
+                    pulse on the dashboard.
+                  </p>
+                </div>
+                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border/60 p-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold">
+                      Turn on Second Brain
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      Switch off to hide search, capture, related items, the
+                      daily pulse and the explore graph. Your data is not
+                      changed.
+                    </span>
+                  </span>
+                  <Switch
+                    checked={secondBrain.enabled}
+                    disabled={saving}
+                    aria-label="Second Brain"
+                    onCheckedChange={(checked) =>
+                      void run(() => secondBrain.setEnabled(checked))
+                    }
+                  />
+                </label>
+              </section>
+              <section className="grid gap-3 border-t border-border/60 pt-5">
+                <div>
+                  <h3 className="text-sm font-bold">Immersive brain</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Your Second Brain fills the screen and opens by itself each
+                    time you sign in. The dock is hidden while you are in it.
+                    Leaving it switches it off until the next sign-in, or until
+                    you turn it on here.
+                  </p>
+                </div>
+                <div role="radiogroup" aria-label="Immersive brain" className="grid gap-2 sm:grid-cols-2">
+                  {([
+                    { value: null, title: "Off", text: "The normal app with the dock." },
+                    { value: "brain", title: "On", text: "Fly through your Second Brain. Also turns Second Brain on." },
+                  ] as const).map((option) => {
+                    const checked = world.world === option.value
+                    return (
+                      <button
+                        key={option.title}
+                        type="button"
+                        role="radio"
+                        aria-checked={checked}
+                        disabled={saving}
+                        onClick={() => void run(() => world.setWorld(option.value))}
+                        className={cn(
+                          "rounded-xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60",
+                          checked ? "border-foreground/40 bg-foreground/[0.06]" : "border-border/60 hover:bg-foreground/[0.03]"
+                        )}
+                      >
+                        <span className="flex items-center gap-2 text-sm font-semibold">
+                          <span
+                            aria-hidden
+                            className={cn(
+                              "flex h-3.5 w-3.5 items-center justify-center rounded-full border",
+                              checked ? "border-foreground" : "border-muted-foreground/50"
+                            )}
+                          >
+                            {checked && <span className="h-1.5 w-1.5 rounded-full bg-foreground" />}
+                          </span>
+                          {option.title}
+                        </span>
+                        <span className="mt-1 block text-xs text-muted-foreground">{option.text}</span>
+                      </button>
+                    )
+                  })}
                 </div>
               </section>
               <section className="grid gap-2 border-t border-border/60 pt-5">
@@ -522,6 +670,10 @@ export function WorkspaceSettings({
                   ))}
                 </select>
               </section>
+            </TabsContent>
+
+            <TabsContent value="account" className="mt-4">
+              <AccountPanel />
             </TabsContent>
           </Tabs>
         </DialogContent>
@@ -567,68 +719,108 @@ export function WorkspaceSettings({
             </div>
             {editing?.mode === "create" && (
               <div className="grid gap-2">
-                <Label>Start from</Label>
-                {(
-                  [
-                    {
-                      group: "app",
-                      label: "Apps",
-                      description:
-                        "Ready-to-use tools that track things for you",
-                    },
-                    {
-                      group: "document",
-                      label: "Pages, tables & boards",
-                      description: "Free-form documents you fill in",
-                    },
-                  ] as const
-                ).map((section) => (
-                  <div key={section.group} className="space-y-1.5">
-                    <p className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
-                      {section.label} ·{" "}
-                      <span className="tracking-normal normal-case">
-                        {section.description}
-                      </span>
+                <Label htmlFor="template-search">Start from</Label>
+                <Input
+                  id="template-search"
+                  value={templateQuery}
+                  onChange={(e) => setTemplateQuery(e.target.value)}
+                  placeholder={`Search ${PAGE_TEMPLATES.length} templates…`}
+                  className="h-9"
+                />
+                <div
+                  className="flex flex-wrap gap-1.5"
+                  role="group"
+                  aria-label="Template category"
+                >
+                  {(["All", ...TEMPLATE_CATEGORIES] as const).map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      aria-pressed={templateCategory === item}
+                      onClick={() => setTemplateCategory(item)}
+                      className={cn(
+                        "rounded-full border px-2.5 py-1 text-xs font-bold transition-colors",
+                        templateCategory === item
+                          ? "border-primary/40 bg-primary/10 text-primary"
+                          : "border-border/70 text-muted-foreground hover:bg-muted/60"
+                      )}
+                    >
+                      {item}
+                    </button>
+                  ))}
+                </div>
+                <div className="max-h-[42svh] space-y-3 overflow-y-auto pr-1">
+                  {(
+                    [
+                      {
+                        group: "app",
+                        label: "Apps",
+                        description:
+                          "Ready-to-use tools that track things for you",
+                      },
+                      {
+                        group: "document",
+                        label: "Pages, tables & boards",
+                        description: "Free-form documents you fill in",
+                      },
+                    ] as const
+                  ).map((section) => {
+                    const options = visibleTemplates.filter(
+                      (option) => option.group === section.group
+                    )
+                    if (options.length === 0) return null
+                    return (
+                      <div key={section.group} className="space-y-1.5">
+                        <p className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+                          {section.label} ·{" "}
+                          <span className="tracking-normal normal-case">
+                            {section.description}
+                          </span>
+                        </p>
+                        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                          {options.map((option) => {
+                            const TemplateIcon = resolveIcon(option.icon)
+                            const selected = template.id === option.id
+                            return (
+                              <button
+                                key={option.id}
+                                type="button"
+                                onClick={() => {
+                                  // Follow the template's icon unless the user picked their own.
+                                  if (iconName === template.icon)
+                                    setIconName(option.icon)
+                                  setTemplate(option)
+                                }}
+                                aria-pressed={selected}
+                                className={cn(
+                                  "flex items-start gap-2 rounded-xl border p-2.5 text-left transition-colors",
+                                  selected
+                                    ? "border-foreground/40 bg-muted"
+                                    : "border-border/70 hover:bg-muted/50"
+                                )}
+                              >
+                                <TemplateIcon className="mt-0.5 h-4 w-4 shrink-0" />
+                                <span className="min-w-0">
+                                  <span className="block text-sm font-bold">
+                                    {option.name}
+                                  </span>
+                                  <span className="block text-[11px] leading-snug font-normal text-muted-foreground">
+                                    {option.description}
+                                  </span>
+                                </span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )
+                  })}
+                  {visibleTemplates.length === 0 && (
+                    <p className="py-6 text-center text-sm text-muted-foreground">
+                      No templates match “{templateQuery}”.
                     </p>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {PAGE_TEMPLATES.filter(
-                        (option) => option.group === section.group
-                      ).map((option) => {
-                        const TemplateIcon = resolveIcon(option.icon)
-                        const selected = template.id === option.id
-                        return (
-                          <button
-                            key={option.id}
-                            type="button"
-                            onClick={() => {
-                              // Follow the template's icon unless the user picked their own.
-                              if (iconName === template.icon)
-                                setIconName(option.icon)
-                              setTemplate(option)
-                            }}
-                            aria-pressed={selected}
-                            className={cn(
-                              "flex items-start gap-2 rounded-xl border p-2.5 text-left transition-colors",
-                              selected
-                                ? "border-foreground/40 bg-muted"
-                                : "border-border/70 hover:bg-muted/50"
-                            )}
-                          >
-                            <TemplateIcon className="mt-0.5 h-4 w-4 shrink-0" />
-                            <span className="min-w-0">
-                              <span className="block text-sm font-bold">
-                                {option.name}
-                              </span>
-                              <span className="block text-[11px] leading-snug font-normal text-muted-foreground">
-                                {option.description}
-                              </span>
-                            </span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-                ))}
+                  )}
+                </div>
               </div>
             )}
             {actionError && (

@@ -8,7 +8,9 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown, type LucideIcon } from "lucide-react"
+
+const iconLibrary = Icons as unknown as Record<string, LucideIcon | undefined>
 
 interface IconPickerProps {
   selectedIconName: string
@@ -26,8 +28,8 @@ export function IconPicker({
   const iconNames = useMemo(() => {
     return Object.keys(Icons).filter((key) => {
       return (
-        typeof (Icons as any)[key] === "object" ||
-        typeof (Icons as any)[key] === "function"
+        typeof iconLibrary[key] === "object" ||
+        typeof iconLibrary[key] === "function"
       )
     })
   }, [])
@@ -43,7 +45,7 @@ export function IconPicker({
   }, [search, iconNames])
 
   // Resolve current active icon for the dropdown display button row
-  const CurrentIcon = (Icons as any)[selectedIconName] || Icons.HelpCircle
+  const CurrentIcon = iconLibrary[selectedIconName] || Icons.HelpCircle
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -86,7 +88,7 @@ export function IconPicker({
             {" "}
             <div className="grid grid-cols-6 gap-1">
               {filteredIcons.map((name) => {
-                const IconComponent = (Icons as any)[name]
+                const IconComponent = iconLibrary[name]
                 const isSelected = selectedIconName === name
 
                 if (!IconComponent) return null

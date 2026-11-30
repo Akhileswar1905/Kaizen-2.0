@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 import { daysUntil } from "@/lib/pageApps"
+import { useTodayKey } from "@/hooks/useToday"
 import { newId, type Goal, type GoalsContent } from "@/lib/workspace"
 
 const progressOf = (goal: Goal) =>
@@ -72,6 +73,7 @@ export function GoalsApp({
   initial?: GoalsContent
   onChange: (goals: GoalsContent) => void
 }) {
+  useTodayKey() // re-render at local midnight so due dates ("3d left") stay right
   const [content, setContent] = useState<GoalsContent>(
     () => initial ?? { goals: [] }
   )

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { addDays, format, isSameDay, parseISO } from "date-fns"
 import {
   ArrowLeft,
@@ -21,6 +21,7 @@ import {
   type Quadrant,
   type TimeAuditStats,
 } from "@/hooks/useTimeAudit"
+import { useToday } from "@/hooks/useToday"
 
 const SLOTS = buildSlots(4, 24) // 4:00 AM -> 11:30 PM
 
@@ -161,8 +162,16 @@ function DistributionRow({ label, value }: { label: string; value: number }) {
 }
 
 export function TimeAuditView({ onBack }: { onBack: () => void }) {
-  const today = useMemo(() => new Date(), [])
-  const [activeDate, setActiveDate] = useState(format(today, "yyyy-MM-dd"))
+  // Start of the local day; changes at midnight.
+  const today = useToday()
+  const todayKey = format(today, "yyyy-MM-dd")
+  const [activeDate, setActiveDate] = useState(todayKey)
+  // Following "today" across midnight; browsing another day stays put.
+  const [seenTodayKey, setSeenTodayKey] = useState(todayKey)
+  if (seenTodayKey !== todayKey) {
+    setSeenTodayKey(todayKey)
+    if (activeDate === seenTodayKey) setActiveDate(todayKey)
+  }
   const { entries, stats, happy, loading, saving, error, updateSlot, setHappy } =
     useTimeAudit(activeDate)
 
@@ -172,11 +181,10 @@ export function TimeAuditView({ onBack }: { onBack: () => void }) {
     setActiveDate(format(addDays(date, days), "yyyy-MM-dd"))
 
   // Highlight the slot we are currently in when looking at today.
-  const nowSlot = useMemo(() => {
-    const h = today.getHours()
-    const m = today.getMinutes() < 30 ? "00" : "30"
-    return `${String(h).padStart(2, "0")}:${m}`
-  }, [today])
+  const now = new Date()
+  const nowSlot = `${String(now.getHours()).padStart(2, "0")}:${
+    now.getMinutes() < 30 ? "00" : "30"
+  }`
 
   return (
     <div className="mx-auto flex h-[calc(100vh-2rem)] max-w-6xl animate-in flex-col gap-6 p-4 duration-500 fade-in slide-in-from-bottom-4 md:p-8">

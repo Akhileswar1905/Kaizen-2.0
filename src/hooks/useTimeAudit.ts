@@ -166,7 +166,8 @@ export function useTimeAudit(date: string) {
       setEntries({})
       setHappyState(null)
 
-      const { data: authData, error: authError } = await supabase.auth.getUser()
+      const { data: sessionData, error: authError } = await supabase.auth.getSession()
+      const authData = { user: sessionData.session?.user ?? null }
       if (!active) return
 
       if (authError || !authData.user) {

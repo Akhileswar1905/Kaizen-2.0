@@ -4,6 +4,7 @@ import { format, parseISO } from "date-fns"
 import { Eye, Link2Off, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { supabase } from "@/lib/supabase"
+import { usePageMeta } from "@/hooks/usePageMeta"
 import { NoteContentPreview } from "../Notes"
 
 type SharedNote = {
@@ -16,6 +17,8 @@ export function SharedNoteView() {
   const { token = "" } = useParams()
   const [note, setNote] = useState<SharedNote | null>(null)
   const [status, setStatus] = useState<"loading" | "ready" | "missing">("loading")
+
+  usePageMeta(note?.title ?? "Shared note", { noindex: true })
 
   useEffect(() => {
     let active = true

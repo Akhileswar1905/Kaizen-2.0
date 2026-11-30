@@ -7,28 +7,87 @@ import {
   Snowflake, // Added Snowflake icon for the streak freeze
 } from "lucide-react"
 import { useTracker } from "@/hooks/useTracker"
+import { useCircleStatsSync } from "@/hooks/useCircles"
+import { ErrorBoundary } from "@/components/shared/ErrorBoundary"
+import { useToday } from "@/hooks/useToday"
+import { useAuth } from "@/contexts/AuthContext"
+import { computeShareStats } from "@/lib/circles"
 import { subDays, format } from "date-fns"
 import { FloatingMenu } from "../Widgets/FloatingMenu"
-import { DsaSheet } from "../Dsa/DsaSheet"
-import { JournalView } from "./JournalView"
 import * as Icons from "lucide-react"
-import { FinanceView } from "./FinanceView"
-import { SystemDesignHub } from "./SystemDesignTracker"
-import { NotesTracker } from "../Notes"
+import type { LucideIcon } from "lucide-react"
 import { StatusWindow } from "../Widgets/StatusWindow"
 import { FloatingClock } from "../Widgets/FloatingClock"
-import { useEffect, useState } from "react"
-import { WorkoutTracker } from "./WorkoutTracker"
-import { PlannerView } from "./PlannerView"
-import { CalendarView } from "./CalendarView"
-import { TimeAuditView } from "./TimeAuditView"
-import { LearningChecklistView } from "./LearningChecklistView"
-import { HabitTrackerView } from "./HabitTrackerView"
+import { BrainGraphDialog, BrainLauncher } from "../Brain/BrainLauncher"
+import { BrainBoundary } from "../Brain/BrainBoundary"
+import { Suspense, lazy, useEffect, useMemo, useState } from "react"
 import { DashboardView } from "./DashboardView"
-import { CustomPageView } from "./CustomPageView"
-import { WorkspaceSettings } from "../Widgets/WorkspaceSettings"
 import { useWorkspace } from "@/contexts/WorkspaceContext"
-import { OPEN_VIEW_KEY, isCustomView } from "@/lib/workspace"
+import { OPEN_VIEW_KEY, isCustomView, type ActiveView } from "@/lib/workspace"
+import { useSecondBrain } from "@/hooks/useSecondBrain"
+import { useWorld } from "@/hooks/useWorld"
+import { GuidedTour } from "@/components/shared/Widgets/GuidedTour"
+import {
+  BRAIN_TOUR_STEPS,
+  TOUR_STEPS,
+  brainOpenedThisSignIn,
+  markBrainOpened,
+  markBrainToured,
+  markToured,
+  wasBrainToured,
+  wasToured,
+} from "@/lib/tour"
+import { WorldReturnBar } from "@/components/shared/Widgets/WorldReturnBar"
+import { useBrainShortcuts } from "@/hooks/useBrainShortcuts"
+import { BRAIN_OPEN_EVENT, consumePendingOpen, type BrainOpenTarget } from "@/lib/brain/items"
+
+// Heavy views load on demand so the first screen (login / dashboard) stays small.
+const DsaSheet = lazy(() => import("../Dsa/DsaSheet").then((m) => ({ default: m.DsaSheet })))
+const JournalView = lazy(() => import("./JournalView").then((m) => ({ default: m.JournalView })))
+const FinanceView = lazy(() => import("./FinanceView").then((m) => ({ default: m.FinanceView })))
+const SystemDesignHub = lazy(() => import("./SystemDesignTracker").then((m) => ({ default: m.SystemDesignHub })))
+const NotesTracker = lazy(() => import("../Notes").then((m) => ({ default: m.NotesTracker })))
+const WorkoutTracker = lazy(() => import("./WorkoutTracker").then((m) => ({ default: m.WorkoutTracker })))
+const PlannerView = lazy(() => import("./PlannerView").then((m) => ({ default: m.PlannerView })))
+const CalendarView = lazy(() => import("./CalendarView").then((m) => ({ default: m.CalendarView })))
+const TimeAuditView = lazy(() => import("./TimeAuditView").then((m) => ({ default: m.TimeAuditView })))
+const LearningChecklistView = lazy(() => import("./LearningChecklistView").then((m) => ({ default: m.LearningChecklistView })))
+const HabitTrackerView = lazy(() => import("./HabitTrackerView").then((m) => ({ default: m.HabitTrackerView })))
+const CustomPageView = lazy(() => import("./CustomPageView").then((m) => ({ default: m.CustomPageView })))
+const BrainWorld = lazy(() => import("../Brain/BrainWorld").then((m) => ({ default: m.BrainWorld })))
+const CirclesDialog = lazy(() => import("../Widgets/CirclesDialog").then((m) => ({ default: m.CirclesDialog })))
+const OnboardingDialog = lazy(() => import("../Widgets/OnboardingDialog").then((m) => ({ default: m.OnboardingDialog })))
+const CommandPalette = lazy(() => import("../Brain/CommandPalette").then((m) => ({ default: m.CommandPalette })))
+const QuickCapture = lazy(() => import("../Brain/QuickCapture").then((m) => ({ default: m.QuickCapture })))
+const WorkspaceSettings = lazy(() => import("../Widgets/WorkspaceSettings").then((m) => ({ default: m.WorkspaceSettings })))
+
+const NEW_ACCOUNT_DAYS = 7
+const onboardedKey = (userId: string) => `kaizen:onboarded:${userId}`
+
+function wasOnboarded(userId: string) {
+  try {
+    return window.localStorage.getItem(onboardedKey(userId)) !== null
+  } catch {
+    return false
+  }
+}
+
+function markOnboarded(userId: string) {
+  try {
+    window.localStorage.setItem(onboardedKey(userId), new Date().toISOString())
+  } catch {
+    // Storage blocked: the dialog may show again after a reload, but only
+    // while the account is new and has no habits.
+  }
+}
+
+function ViewFallback() {
+  return (
+    <div className="flex min-h-[50vh] items-center justify-center text-sm text-muted-foreground">
+      Loading…
+    </div>
+  )
+}
 
 export default function KaizenTracker() {
   const [isStatusOpen, setIsStatusOpen] = useState(false)
@@ -42,6 +101,47 @@ export default function KaizenTracker() {
   }
   const [financeInitialTab, setFinanceInitialTab] = useState<"income" | "expenses" | "courses">("expenses")
   const { isLoading: isWorkspaceLoading, isPageVisible, customPages, visiblePages } = useWorkspace()
+  const { user } = useAuth()
+  const { world, setWorld } = useWorld()
+
+  // Second Brain: search palette (Ctrl/Cmd+K), quick capture, graph. When the
+  // suite is switched off none of it renders or binds keys.
+  const { enabled: secondBrain } = useSecondBrain()
+  const [isPaletteOpen, setIsPaletteOpen] = useState(false)
+  const [isCaptureOpen, setIsCaptureOpen] = useState(false)
+  const [isGraphOpen, setIsGraphOpen] = useState(false)
+  // The dialogs download on first use (or shortly after start-up), not before.
+  const [paletteMounted, setPaletteMounted] = useState(false)
+  const [captureMounted, setCaptureMounted] = useState(false)
+  if (!secondBrain && (isPaletteOpen || isCaptureOpen || isGraphOpen)) {
+    setIsPaletteOpen(false)
+    setIsCaptureOpen(false)
+    setIsGraphOpen(false)
+  }
+  const openCapture = () => {
+    setCaptureMounted(true)
+    setIsPaletteOpen(false)
+    setIsCaptureOpen(true)
+  }
+  const openSearch = () => {
+    setPaletteMounted(true)
+    setIsCaptureOpen(false)
+    setIsPaletteOpen(true)
+  }
+  const toggleSearch = () => {
+    if (isPaletteOpen) setIsPaletteOpen(false)
+    else openSearch()
+  }
+  useBrainShortcuts({ enabled: secondBrain, onToggleSearch: toggleSearch, onCapture: openCapture })
+
+  useEffect(() => {
+    if (!secondBrain) return
+    const id = window.setTimeout(() => {
+      void import("../Brain/CommandPalette").catch(() => {})
+      void import("../Brain/QuickCapture").catch(() => {})
+    }, 4000)
+    return () => window.clearTimeout(id)
+  }, [secondBrain])
 
   const {
     habits,
@@ -70,12 +170,16 @@ export default function KaizenTracker() {
     dsaCompleted,
   } = useTracker()
 
+  // Start of the current local day; changes at midnight so streaks and the
+  // weekly circle summary roll over without a reload.
+  const today = useToday()
+
   // NEW LOGIC: Advanced streak calculator with 21-day Streak Freeze
   const getHabitStreakDetails = (habitId: string) => {
     let streak = 0
     let freezeUsed = false
     let frozenDateStr: string | null = null // Track the exact frozen date
-    let currentDate = new Date()
+    let currentDate = today
 
     // 1. Grace period: Check if today is logged
     let dateStr = format(currentDate, "yyyy-MM-dd")
@@ -97,7 +201,7 @@ export default function KaizenTracker() {
 
           // Calculate the historical contiguous streak BEFORE this missed day
           while (true) {
-            let tempStr = format(tempDate, "yyyy-MM-dd")
+            const tempStr = format(tempDate, "yyyy-MM-dd")
             if (logs[`${habitId}-${tempStr}`]) {
               historicalStreak++
               tempDate = subDays(tempDate, 1)
@@ -138,6 +242,73 @@ export default function KaizenTracker() {
         )
       : 0
 
+  // The weekly summary friends see in your circles. Rebuilt only when its inputs change.
+  const circleStats = useMemo(
+    () =>
+      isLoading
+        ? null
+        : computeShareStats({
+            habits,
+            logs,
+            streak: highestActiveStreak,
+            level: playerStats?.level,
+            today,
+          }),
+    [isLoading, habits, logs, highestActiveStreak, playerStats?.level, today]
+  )
+  useCircleStatsSync(circleStats)
+
+  // First-run walkthrough: only for brand-new accounts (created in the last
+  // week) that have loaded and have no habits, and only until finished or
+  // skipped. Once it has started it stays open even as habits get added.
+  const userId = user?.id
+  const createdAt = user?.created_at
+  const [startedFor, setStartedFor] = useState<string | null>(null)
+  const [finishedFor, setFinishedFor] = useState<string | null>(null)
+  const isNewAccount = useMemo(() => {
+    const created = createdAt ? new Date(createdAt).getTime() : NaN
+    return Number.isFinite(created) && new Date().getTime() - created < NEW_ACCOUNT_DAYS * 86_400_000
+  }, [createdAt])
+  if (
+    startedFor !== userId &&
+    userId &&
+    isNewAccount &&
+    !isLoading &&
+    !isWorkspaceLoading &&
+    habits.length === 0 &&
+    finishedFor !== userId &&
+    !wasOnboarded(userId)
+  ) {
+    setStartedFor(userId)
+  }
+  const showOnboarding = Boolean(userId) && startedFor === userId && finishedFor !== userId
+
+  // Guided tour: offered once per account, after onboarding and when nothing else
+  // is open; replayable from Customize > General.
+  const [tourOpen, setTourOpen] = useState(false)
+  const nothingOpen = !(isSettingsOpen || isMultiplayerOpen || isStreaksModalOpen || isStatusOpen || isPaletteOpen || isCaptureOpen || isGraphOpen)
+  useEffect(() => {
+    if (!userId || isLoading || isWorkspaceLoading || showOnboarding || world || tourOpen || !nothingOpen) return
+    if (activeView !== "dashboard" || wasToured(userId)) return
+    const id = window.setTimeout(() => setTourOpen(true), 1800)
+    return () => window.clearTimeout(id)
+  }, [userId, isLoading, isWorkspaceLoading, showOnboarding, world, tourOpen, nothingOpen, activeView])
+  const closeTour = () => {
+    setTourOpen(false)
+    if (userId) markToured(userId)
+  }
+  const startTour = () => {
+    setIsSettingsOpen(false)
+    setActiveView("dashboard")
+    window.setTimeout(() => setTourOpen(true), 450)
+  }
+  const finishOnboarding = () => {
+    if (userId) {
+      markOnboarded(userId)
+      setFinishedFor(userId)
+    }
+  }
+
   // Notifications ask for a page (e.g. "Open planner") through a window event.
   useEffect(() => {
     const onNavigate = (event: Event) => {
@@ -147,6 +318,77 @@ export default function KaizenTracker() {
     window.addEventListener("kaizen:navigate", onNavigate)
     return () => window.removeEventListener("kaizen:navigate", onNavigate)
   }, [isPageVisible, setActiveView])
+
+  // Something from the Second Brain (search, related items) asked to be opened:
+  // go to its page; the page picks the item up with consumePendingOpen().
+  useEffect(() => {
+    if (!secondBrain) return
+    const onOpen = (event: Event) => {
+      const { view, kind } = (event as CustomEvent<BrainOpenTarget>).detail
+      setIsGraphOpen(false)
+      if (view === "dashboard" || isPageVisible(view)) {
+        setActiveView(view)
+      } else {
+        // The page is hidden or gone: don't leave the request waiting for a later visit.
+        consumePendingOpen(kind)
+        setActiveView("dashboard")
+      }
+    }
+    window.addEventListener(BRAIN_OPEN_EVENT, onOpen)
+    return () => window.removeEventListener(BRAIN_OPEN_EVENT, onOpen)
+  }, [secondBrain, isPageVisible, setActiveView])
+
+  // The immersive brain replaces the dock: switching it on, or arriving with
+  // it on, opens it; switching it off goes back to the dashboard. Leaving it
+  // switches it off until it is chosen again.
+  const worldView: ActiveView | null = world === "brain" ? "brain" : null
+  const inWorldView = worldView !== null && activeView === worldView
+  const [seenWorld, setSeenWorld] = useState<typeof world>(null)
+  if (!isWorkspaceLoading && seenWorld !== world) {
+    setSeenWorld(world)
+    if (worldView) setActiveView(worldView)
+    else if (activeView === "brain") setActiveView("dashboard")
+  }
+  const exitWorld = () => {
+    setActiveView("dashboard")
+    void setWorld(null)
+  }
+
+  // The brain opens by itself once per sign-in (when Second Brain is on and
+  // nothing like first-run onboarding is in the way). Exiting closes it until
+  // the next sign-in or until the user opens it again.
+  const signIn = user?.last_sign_in_at
+  useEffect(() => {
+    if (!userId || isLoading || isWorkspaceLoading || showOnboarding || !secondBrain) return
+    if (brainOpenedThisSignIn(userId, signIn)) return
+    markBrainOpened(userId, signIn)
+    if (world !== "brain") void setWorld("brain")
+  }, [userId, signIn, isLoading, isWorkspaceLoading, showOnboarding, secondBrain, world, setWorld])
+
+  // The brain's own tour: once per account the first time it is open, and
+  // replayable from the "?" in its toolbar. It waits for the toolbar to exist
+  // so every step has something to point at.
+  const [brainTourOpen, setBrainTourOpen] = useState(false)
+  useEffect(() => {
+    if (!userId || !inWorldView || brainTourOpen || !nothingOpen || wasBrainToured(userId)) return
+    let tries = 0
+    const id = window.setInterval(() => {
+      tries += 1
+      if (document.querySelector('[data-tour="brain-tools"]')) {
+        window.clearInterval(id)
+        window.setTimeout(() => setBrainTourOpen(true), 700)
+      } else if (tries > 40) window.clearInterval(id)
+    }, 500)
+    return () => window.clearInterval(id)
+  }, [userId, inWorldView, brainTourOpen, nothingOpen])
+  const closeBrainTour = () => {
+    setBrainTourOpen(false)
+    if (userId) markBrainToured(userId)
+  }
+  const openExplore = () => {
+    if (world === "brain") setActiveView("brain")
+    else setIsGraphOpen(true)
+  }
 
   // Open a page requested before we got here (e.g. a shared page just saved to this workspace).
   useEffect(() => {
@@ -162,10 +404,23 @@ export default function KaizenTracker() {
     if (!isWorkspaceLoading && !isPageVisible(activeView)) setActiveView("dashboard")
   }, [isWorkspaceLoading, isPageVisible, activeView, setActiveView])
 
+  // The browser tab carries the page name now that there is no top bar.
+  const pageTitle =
+    activeView === "dashboard" ? "Dashboard" : activeView === "brain" ? "Second Brain" : (visiblePages.find((page) => page.id === activeView)?.label ?? "Kaizen")
+  useEffect(() => {
+    document.title = pageTitle === "Kaizen" ? "Kaizen" : `${pageTitle} · Kaizen`
+    return () => {
+      document.title = "Kaizen"
+    }
+  }, [pageTitle])
+
   const renderContent = () => {
     if (isCustomView(activeView)) {
       const page = customPages.find((item) => `custom:${item.id}` === activeView)
       if (page) return <div className="kaizen-page kaizen-page--custom"><CustomPageView key={page.id} page={page} onOpenSettings={() => openSettings()} /></div>
+    }
+    if (activeView === "brain") {
+      return <BrainWorld onNavigate={setActiveView} onExit={exitWorld} onStartTour={() => setBrainTourOpen(true)} />
     }
     if (activeView === "habits") {
       return <div className="kaizen-page kaizen-page--habits"><HabitTrackerView habits={habits} logs={logs} miniLogs={miniLogs} habitUpgradeNeeded={habitUpgradeNeeded} currentWeekStart={currentWeekStart} isLoading={isLoading} toggleHabit={toggleHabit} nextWeek={nextWeek} prevWeek={prevWeek} checksThisWeek={checksThisWeek} weekCompletionPct={weekCompletionPct} currentWeekDays={currentWeekDays} addHabit={addHabit} updateHabit={updateHabit} deleteHabit={deleteHabit} sundayReview={sundayReview} setSundayReview={setSundayReview} saveWeeklyReview={saveWeeklyReview} isSavingReview={isSavingReview} getHabitStreakDetails={getHabitStreakDetails} highestActiveStreak={highestActiveStreak} onOpenStatus={() => setIsStatusOpen(true)} onOpenMultiplayer={() => setIsMultiplayerOpen(true)} onOpenStreaks={() => setIsStreaksModalOpen(true)} /></div>
@@ -219,6 +474,7 @@ export default function KaizenTracker() {
 
   return (
     <div className="relative min-h-screen bg-[radial-gradient(ellipse_at_top,var(--tw-gradient-stops))] from-muted/20 via-background to-background">
+
       <StatusWindow
         isOpen={isStatusOpen}
         onClose={() => setIsStatusOpen(false)}
@@ -226,42 +482,13 @@ export default function KaizenTracker() {
       />
 
       {isMultiplayerOpen && (
-        <div className="fixed inset-0 z-100 flex items-end justify-center bg-background/60 p-4 backdrop-blur-sm sm:items-center">
-          <div className="w-full max-w-md overflow-hidden rounded-3xl border border-border/50 bg-card/90 p-6 shadow-2xl backdrop-blur-xl">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-lg font-black tracking-tight">
-                  Multiplayer Mode
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Create a private room and invite friends to share live habits.
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setIsMultiplayerOpen(false)}
-                className="h-8 w-8 shrink-0"
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-            <div className="mt-6 space-y-3">
-              <div className="rounded-2xl border border-border/50 bg-background/50 p-4">
-                <p className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
-                  Room ID
-                </p>
-                <p className="mt-2 font-mono text-xl font-black">
-                  KAIZEN-ROOM-01
-                </p>
-              </div>
-              <Button className="w-full">Create / Join Room</Button>
-              <Button variant="outline" className="w-full">
-                Copy Invite Link
-              </Button>
-            </div>
-          </div>
-        </div>
+        <Suspense fallback={null}>
+          <CirclesDialog
+            open={isMultiplayerOpen}
+            onOpenChange={setIsMultiplayerOpen}
+            stats={circleStats}
+          />
+        </Suspense>
       )}
 
       {/* Habit Streaks Modal WITH FREEZE INDICATORS */}
@@ -294,7 +521,7 @@ export default function KaizenTracker() {
                       habit.id
                     )
                     const IconComponent =
-                      (Icons as any)[habit.icon_name] || Activity
+                      (Icons as unknown as Record<string, LucideIcon | undefined>)[habit.icon_name] || Activity
 
                     return (
                       <div
@@ -348,24 +575,94 @@ export default function KaizenTracker() {
         </div>
       )}
 
-      {renderContent()}
+      <ErrorBoundary resetKeys={[activeView]}>
+        <Suspense fallback={<ViewFallback />}>{renderContent()}</Suspense>
+      </ErrorBoundary>
 
-      <WorkspaceSettings
-        key={`${settingsTab}-${isSettingsOpen}`}
-        isOpen={isSettingsOpen}
-        initialTab={settingsTab}
-        onClose={() => setIsSettingsOpen(false)}
-        onOpenPage={setActiveView}
-      />
+      <Suspense fallback={null}>
+        <WorkspaceSettings
+          key={`${settingsTab}-${isSettingsOpen}`}
+          isOpen={isSettingsOpen}
+          initialTab={settingsTab}
+          onClose={() => setIsSettingsOpen(false)}
+          onOpenPage={setActiveView}
+          onStartTour={startTour}
+        />
+      </Suspense>
 
-      <FloatingClock />
+      {tourOpen && <GuidedTour steps={TOUR_STEPS} onClose={closeTour} />}
+      {brainTourOpen && inWorldView && <GuidedTour steps={BRAIN_TOUR_STEPS} onClose={closeBrainTour} />}
 
-      <FloatingMenu
-        pages={visiblePages}
-        activeView={activeView}
-        onNavigate={setActiveView}
-        onOpenSettings={() => openSettings()}
-      />
+      {showOnboarding && (
+        <Suspense fallback={null}>
+          <OnboardingDialog
+            open
+            onFinish={finishOnboarding}
+            addHabit={addHabit}
+            isPageVisible={isPageVisible}
+            onNavigate={setActiveView}
+            onOpenCircles={() => setIsMultiplayerOpen(true)}
+            onOpenSettings={() => openSettings()}
+          />
+        </Suspense>
+      )}
+
+      {!inWorldView && <FloatingClock />}
+
+      {secondBrain && (
+        <>
+          {!world && (
+            <BrainLauncher
+              onCapture={openCapture}
+              onSearch={openSearch}
+              onExplore={openExplore}
+            />
+          )}
+          <BrainGraphDialog
+            open={isGraphOpen}
+            onOpenChange={setIsGraphOpen}
+            onNavigate={setActiveView}
+          />
+          {paletteMounted && (
+            <BrainBoundary label="Search">
+              <Suspense fallback={null}>
+                <CommandPalette
+                  open={isPaletteOpen}
+                  onOpenChange={setIsPaletteOpen}
+                  onNavigate={(view: ActiveView) => {
+                    setIsGraphOpen(false)
+                    setActiveView(view)
+                  }}
+                  onOpenSettings={() => openSettings()}
+                  onOpenCircles={() => setIsMultiplayerOpen(true)}
+                  onCapture={openCapture}
+                  onExplore={openExplore}
+                />
+              </Suspense>
+            </BrainBoundary>
+          )}
+          {captureMounted && (
+            <BrainBoundary label="Quick capture">
+              <Suspense fallback={null}>
+                <QuickCapture open={isCaptureOpen} onOpenChange={setIsCaptureOpen} />
+              </Suspense>
+            </BrainBoundary>
+          )}
+        </>
+      )}
+
+      {world ? (
+        // In a world the dock is hidden; pages opened from it lead back in, or out.
+        !inWorldView && <WorldReturnBar world={world} onBack={() => worldView && setActiveView(worldView)} onExit={exitWorld} />
+      ) : (
+        <FloatingMenu
+          pages={visiblePages}
+          activeView={activeView}
+          onNavigate={setActiveView}
+          onOpenSettings={() => openSettings()}
+          onOpenCircles={() => setIsMultiplayerOpen(true)}
+        />
+      )}
     </div>
   )
 }

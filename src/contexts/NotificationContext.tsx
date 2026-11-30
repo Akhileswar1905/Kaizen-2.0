@@ -158,12 +158,12 @@ export function NotificationProvider({
   }, [userId])
 
   useEffect(() => {
-    void loadReminders()
-    void loadBlocks()
     const refresh = () => {
       void loadReminders()
       void loadBlocks()
     }
+    // Initial load runs after the effect has settled, not synchronously in it.
+    void Promise.resolve().then(refresh)
     const onVisible = () => document.visibilityState === "visible" && refresh()
     // Pick up edits made in the planner, other tabs or other devices.
     window.addEventListener("kaizen:time-blocks-changed", loadBlocks)

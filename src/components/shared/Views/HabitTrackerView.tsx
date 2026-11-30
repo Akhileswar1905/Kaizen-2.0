@@ -4,9 +4,10 @@ import { Textarea } from "@/components/ui/textarea"
 import { ChevronLeft, ChevronRight, Star, Activity, Loader2, UserCircle, Users, Snowflake } from "lucide-react"
 import { addDays, format } from "date-fns"
 import { Heatmap } from "../Habits/Heatmap"
-import { AddHabitModal } from "../Habits/AddHabit"
+import { AddHabitModal, type HabitFields, type HabitUpdates } from "../Habits/AddHabit"
 import { HabitActions } from "../Habits/HabitActions"
 import * as Icons from "lucide-react"
+import type { LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { Habit } from "@/hooks/useTracker"
 import { useMemo, type Dispatch, type SetStateAction } from "react"
@@ -33,8 +34,8 @@ type HabitTrackerViewProps = {
   checksThisWeek: number
   weekCompletionPct: number
   currentWeekDays: Date[]
-  addHabit: (habit: any) => void
-  updateHabit: (habitId: string, updates: any) => void
+  addHabit: (habit: HabitFields) => void
+  updateHabit: (habitId: string, updates: HabitUpdates) => void
   deleteHabit: (habitId: string) => void
   sundayReview: { one_percent_win: string; adjustments: string }
   setSundayReview: Dispatch<SetStateAction<{ one_percent_win: string; adjustments: string }>>
@@ -69,7 +70,7 @@ export function HabitTrackerView(props: HabitTrackerViewProps) {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="mr-1 text-sm font-semibold text-muted-foreground">{format(new Date(), "EEEE, d MMMM")}</span>
                 <Button variant="outline" size="icon" onClick={onOpenStatus} className="h-9 w-9 rounded-xl" title="Your status"><UserCircle className="h-4 w-4" /></Button>
-                <Button variant="outline" size="icon" onClick={onOpenMultiplayer} className="h-9 w-9 rounded-xl" title="Multiplayer"><Users className="h-4 w-4" /></Button>
+                <Button variant="outline" size="icon" onClick={onOpenMultiplayer} className="h-9 w-9 rounded-xl" title="Circles"><Users className="h-4 w-4" /></Button>
                 <AddHabitModal onAddHabit={addHabit} habitTitles={habitTitles} />
               </div>
             </header>
@@ -126,7 +127,7 @@ export function HabitTrackerView(props: HabitTrackerViewProps) {
                         const { frozenDateStr } = getHabitStreakDetails(habit.id)
                         const completedCount = currentWeekDays.reduce((count, date) => count + (logs[`${habit.id}-${format(date, "yyyy-MM-dd")}`] ? 1 : 0), 0)
                         const isTargetMet = completedCount >= habit.target_days
-                        const IconComponent = (Icons as any)[habit.icon_name] || Activity
+                        const IconComponent = (Icons as unknown as Record<string, LucideIcon | undefined>)[habit.icon_name] || Activity
                         return (
                           <div key={habit.id} className="grid grid-cols-1 gap-3 px-4 py-4 transition-colors hover:bg-muted/20 sm:grid-cols-[minmax(220px,1fr)_repeat(7,minmax(40px,52px))_100px] sm:items-center sm:gap-3 sm:px-6">
                             <div className="flex min-w-0 items-center gap-3">
