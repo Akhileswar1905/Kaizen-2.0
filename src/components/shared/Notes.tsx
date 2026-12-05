@@ -1355,7 +1355,7 @@ export function NotesTracker() {
                             key={selectedNote?.id ?? "new-note"}
                             initialHtml={content}
                             onChange={setContent}
-                            placeholder="Start writing… (type / for headings, lists and more)"
+                            placeholder="Start writing… (paste an image or type / for blocks)"
                             showTemplates={false}
                           />
                         </div>
