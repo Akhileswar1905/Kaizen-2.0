@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react"
+import { Extension, Node } from "@tiptap/core"
+import { Plugin } from "@tiptap/pm/state"
+import type { EditorView } from "@tiptap/pm/view"
 import {
   EditorContent,
   useEditor,
@@ -150,6 +153,132 @@ type SlashMenu = {
 
 const MENU_WIDTH = 288
 const MENU_MAX_HEIGHT = 320
+const MAX_PASTED_IMAGE_BYTES = 12 * 1024 * 1024
+const MAX_IMAGE_DIMENSION = 1800
+
+async function imageFileToDataUrl(file: File): Promise<string> {
+  if (file.size > MAX_PASTED_IMAGE_BYTES) {
+    throw new Error("Images must be smaller than 12 MB")
+  }
+
+  try {
+    const bitmap = await createImageBitmap(file)
+    const scale = Math.min(
+      1,
+      MAX_IMAGE_DIMENSION / Math.max(bitmap.width, bitmap.height)
+    )
+    const canvas = document.createElement("canvas")
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+    const context = canvas.getContext("2d")
+    if (!context) {
+      bitmap.close()
+      throw new Error("Could not process this image")
+    }
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    bitmap.close()
+
+    const optimized = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (blob) =>
+          blob ? resolve(blob) : reject(new Error("Could not process this image")),
+        "image/webp",
+        0.82
+      )
+    })
+
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () =>
+        typeof reader.result === "string"
+          ? resolve(reader.result)
+          : reject(new Error("Could not read this image"))
+      reader.onerror = () => reject(new Error("Could not read this image"))
+      reader.readAsDataURL(optimized)
+    })
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("12 MB")) throw error
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () =>
+        typeof reader.result === "string"
+          ? resolve(reader.result)
+          : reject(new Error("Could not read this image"))
+      reader.onerror = () => reject(new Error("Could not read this image"))
+      reader.readAsDataURL(file)
+    })
+  }
+}
+
+const PastedImages = Extension.create({
+  name: "pastedImages",
+
+  addProseMirrorPlugins() {
+    const insertImages = async (
+      view: EditorView,
+      files: File[],
+      initialPosition: number
+    ) => {
+      let position = initialPosition
+      for (const file of files) {
+        if (!file.type.startsWith("image/")) continue
+        try {
+          const src = await imageFileToDataUrl(file)
+          const imageNode = view.state.schema.nodes.image?.create({
+            src,
+            alt: file.name || "Pasted image",
+          })
+          if (!imageNode) continue
+          position = Math.min(position, view.state.doc.content.size)
+          const transaction = view.state.tr.replaceRangeWith(
+            position,
+            position,
+            imageNode
+          )
+          view.dispatch(transaction)
+          position += imageNode.nodeSize
+        } catch (error) {
+          console.warn("Unable to insert pasted image:", error)
+        }
+      }
+    }
+
+    return [
+      new Plugin({
+        props: {
+          handlePaste: (view, event) => {
+            if (!view.editable) return false
+            const items = Array.from(event.clipboardData?.items ?? [])
+            const files = items
+              .filter(
+                (item) => item.kind === "file" && item.type.startsWith("image/")
+              )
+              .map((item) => item.getAsFile())
+              .filter((file): file is File => file !== null)
+            if (!files.length) return false
+            event.preventDefault()
+            void insertImages(view, files, view.state.selection.from)
+            return true
+          },
+          handleDrop: (view, event) => {
+            if (!view.editable) return false
+            const files = Array.from(event.dataTransfer?.files ?? []).filter(
+              (file) => file.type.startsWith("image/")
+            )
+            if (!files.length) return false
+            event.preventDefault()
+            const position =
+              view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ??
+              view.state.selection.from
+            void insertImages(view, files, position)
+            return true
+          },
+        },
+      }),
+    ]
+  },
+})
+
 
 function findSlashCommand(
   editor: Editor,
@@ -179,6 +308,26 @@ function findSlashCommand(
     ),
   }
 }
+
+const ImageNode = Node.create({
+  name: "image",
+  group: "block",
+  atom: true,
+  draggable: true,
+  addAttributes() {
+    return {
+      src: { default: null },
+      alt: { default: null },
+      title: { default: null },
+    }
+  },
+  parseHTML() {
+    return [{ tag: "img[src]" }]
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["img", HTMLAttributes]
+  },
+})
 
 const selectEditorState = (e: Editor) => ({
   isEmpty: e.isEmpty,
@@ -248,6 +397,8 @@ export function PageEditor({
       StarterKit.configure({
         link: { openOnClick: false, autolink: true, defaultProtocol: "https" },
       }),
+      PastedImages,
+      ImageNode,
       TaskList,
       TaskItem.configure({ nested: true }),
       TableKit.configure({ table: { resizable: true } }),
@@ -484,7 +635,10 @@ export function PageEditor({
         ))}
       </BubbleMenu>
 
-      <EditorContent editor={editor} />
+      <EditorContent
+        editor={editor}
+        className="[&_.ProseMirror_img]:my-3 [&_.ProseMirror_img]:h-auto [&_.ProseMirror_img]:max-w-full [&_.ProseMirror_img]:rounded-xl [&_.ProseMirror_img]:border [&_.ProseMirror_img]:border-border/60"
+      />
 
       {menu && (
         <div
