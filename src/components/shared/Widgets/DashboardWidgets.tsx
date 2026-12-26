@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { format, parseISO } from "date-fns"
 import {
   Area,
@@ -481,6 +481,121 @@ function CountdownWidget({ widget }: { widget: DashboardWidget }) {
   )
 }
 
+
+function HourglassWidget({ widget, onChange }: { widget: DashboardWidget; onChange?: (changes: Partial<DashboardWidget>) => void }) {
+  const duration = Math.max(1, Math.min(180, widget.hourglassMinutes ?? 5)) * 60
+  const [remaining, setRemaining] = useState(duration)
+  const [deadline, setDeadline] = useState<number | null>(null)
+  const [paused, setPaused] = useState(false)
+  const progress = Math.min(1, Math.max(0, 1 - remaining / duration))
+  const running = deadline !== null
+
+  useEffect(() => {
+    if (!deadline) return
+    const tick = () => {
+      const next = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+      setRemaining(next)
+      if (next === 0) {
+        setDeadline(null)
+        setPaused(false)
+      }
+    }
+    tick()
+    const interval = window.setInterval(tick, 250)
+    return () => window.clearInterval(interval)
+  }, [deadline])
+
+  useEffect(() => {
+    if (!running && !paused) setRemaining(duration)
+  }, [duration, running, paused])
+
+  const start = () => setDeadline(Date.now() + remaining * 1000)
+  const pause = () => {
+    if (deadline) setRemaining(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)))
+    setDeadline(null)
+    setPaused(true)
+  }
+  const reset = () => {
+    setDeadline(null)
+    setPaused(false)
+    setRemaining(duration)
+  }
+  const changeDuration = (value: number) => {
+    const minutes = Math.max(1, Math.min(180, Math.round(value) || 1))
+    setDeadline(null)
+    setPaused(false)
+    setRemaining(minutes * 60)
+    onChange?.({ hourglassMinutes: minutes })
+  }
+  const time = `${Math.floor(remaining / 60).toString().padStart(2, "0")}:${(remaining % 60).toString().padStart(2, "0")}`
+  const finished = remaining === 0
+
+  return (
+    <Shell title={widget.title || "Hourglass"} subtitle={`${duration / 60} minute countdown`}>
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 py-3">
+        <div className="flex items-center gap-2 rounded-xl border border-border/70 bg-muted/30 px-3 py-1.5">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Duration</span>
+          <button type="button" aria-label="Decrease duration" disabled={duration <= 60} onClick={() => changeDuration(duration / 60 - 1)} className="flex h-6 w-6 items-center justify-center rounded-md border border-border text-sm hover:bg-muted disabled:opacity-40">−</button>
+          <input aria-label="Timer duration in minutes" type="number" min="1" max="180" value={duration / 60} onChange={(event) => changeDuration(Number(event.target.value))} className="w-12 bg-transparent text-center text-sm font-bold tabular-nums outline-none" />
+          <span className="text-xs text-muted-foreground">min</span>
+          <button type="button" aria-label="Increase duration" disabled={duration >= 10800} onClick={() => changeDuration(duration / 60 + 1)} className="flex h-6 w-6 items-center justify-center rounded-md border border-border text-sm hover:bg-muted disabled:opacity-40">+</button>
+        </div>
+        <svg viewBox="0 0 120 120" className="h-28 w-28 overflow-visible" role="img" aria-label={`Hourglass timer ${time} remaining`}>
+          <defs>
+            <clipPath id="hourglass-top">
+              <path d="M34 16 H86 V58 H34 Z" />
+            </clipPath>
+            <clipPath id="hourglass-bottom">
+              <path d="M34 62 H86 V104 H34 Z" />
+            </clipPath>
+          </defs>
+          <path d="M28 14 H92 M28 106 H92 M34 16 C34 35 47 44 60 58 C73 44 86 35 86 16 M34 104 C34 85 47 76 60 62 C73 76 86 85 86 104" fill="none" stroke="currentColor" strokeOpacity=".65" strokeWidth="4" strokeLinecap="round" />
+          <g clipPath="url(#hourglass-top)">
+            <path d={`M37 22 H83 L60 ${54 - progress * 30} Z`} fill="var(--chart-1)" opacity=".9" />
+          </g>
+          <g clipPath="url(#hourglass-bottom)">
+            <path d={`M60 ${100 - progress * 25} L83 100 H37 Z`} fill="var(--chart-1)" opacity=".9" />
+          </g>
+          {running && !finished && (
+            <g fill="var(--chart-1)">
+              <path d="M59 56 L61 56 L61 70 L59 70 Z" opacity=".8">
+                <animate attributeName="opacity" values=".15;1;.15" dur=".55s" repeatCount="indefinite" />
+              </path>
+              <circle cx="60" cy="58" r="1.7">
+                <animate attributeName="cy" values="58;76;94" dur=".8s" repeatCount="indefinite" />
+                <animate attributeName="opacity" values="1;1;0" dur=".8s" repeatCount="indefinite" />
+              </circle>
+              <circle cx="57" cy="58" r="1.2">
+                <animate attributeName="cy" values="58;76;94" dur=".8s" begin=".27s" repeatCount="indefinite" />
+                <animate attributeName="opacity" values="1;1;0" dur=".8s" begin=".27s" repeatCount="indefinite" />
+              </circle>
+              <circle cx="63" cy="58" r="1.2">
+                <animate attributeName="cy" values="58;76;94" dur=".8s" begin=".54s" repeatCount="indefinite" />
+                <animate attributeName="opacity" values="1;1;0" dur=".8s" begin=".54s" repeatCount="indefinite" />
+              </circle>
+            </g>
+          )}
+          <path d="M60 56 V64" stroke="currentColor" strokeOpacity=".35" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+        <div className="text-center">
+          <p className="text-3xl font-extrabold tabular-nums tracking-tight">{time}</p>
+          <p className="mt-1 text-[10px] font-bold tracking-widest text-muted-foreground uppercase">
+            {finished ? "Time's up" : running ? "Sand is falling" : paused ? "Paused" : "Ready"}
+          </p>
+        </div>
+        <div className="flex items-center justify-center gap-2">
+          {running ? (
+            <button type="button" onClick={pause} className="rounded-xl border border-border px-4 py-2 text-xs font-bold hover:bg-muted">Pause</button>
+          ) : (
+            <button type="button" onClick={start} disabled={finished} className="rounded-xl bg-foreground px-4 py-2 text-xs font-bold text-background transition-opacity hover:opacity-85 disabled:opacity-50">{paused ? "Resume" : "Start"}</button>
+          )}
+          <button type="button" onClick={reset} className="rounded-xl border border-border px-4 py-2 text-xs font-bold hover:bg-muted">Reset</button>
+        </div>
+      </div>
+    </Shell>
+  )
+}
+
 export function WidgetCard({
   widget,
   metrics,
@@ -509,5 +624,7 @@ export function WidgetCard({
       return <CountdownWidget widget={widget} />
     case "focus":
       return <FocusSessionWidget widget={widget} />
+    case "hourglass":
+      return <HourglassWidget widget={widget} onChange={onChange} />
   }
 }
