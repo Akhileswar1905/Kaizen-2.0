@@ -579,5 +579,7 @@ export function WidgetCard({
       return <CountdownWidget widget={widget} />
     case "focus":
       return <FocusSessionWidget widget={widget} />
+    case "hourglass":
+      return <HourglassWidget widget={widget} />
   }
 }
