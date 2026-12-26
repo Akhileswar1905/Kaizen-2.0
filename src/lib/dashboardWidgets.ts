@@ -44,6 +44,12 @@ export const WIDGET_TYPES: {
     description: "A focus and break timer with an alarm",
     icon: "Timer",
   },
+  {
+    type: "hourglass",
+    label: "Hourglass",
+    description: "A visual countdown timer",
+    icon: "Hourglass",
+  },
 ]
 
 export const RANGE_LABELS: Record<number, string> = {
@@ -81,6 +87,8 @@ export function defaultWidget(
       }
     case "focus":
       return { type, title: "Focus session", focusMinutes: 25, breakMinutes: 5, alarmEnabled: true }
+    case "hourglass":
+      return { type, title: "Hourglass", hourglassMinutes: 5 }
   }
 }
 
