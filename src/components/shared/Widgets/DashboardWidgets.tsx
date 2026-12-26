@@ -526,11 +526,42 @@ function HourglassWidget({ widget }: { widget: DashboardWidget }) {
   return (
     <Shell title={widget.title || "Hourglass"} subtitle={`${duration / 60} minute countdown`}>
       <div className="flex flex-1 flex-col items-center justify-center gap-3 py-3">
-        <svg viewBox="0 0 120 120" className="h-28 w-28" role="img" aria-label={`Hourglass timer ${time} remaining`}>
+        <svg viewBox="0 0 120 120" className="h-28 w-28 overflow-visible" role="img" aria-label={`Hourglass timer ${time} remaining`}>
+          <defs>
+            <clipPath id="hourglass-top">
+              <path d="M34 16 H86 V58 H34 Z" />
+            </clipPath>
+            <clipPath id="hourglass-bottom">
+              <path d="M34 62 H86 V104 H34 Z" />
+            </clipPath>
+          </defs>
           <path d="M28 14 H92 M28 106 H92 M34 16 C34 35 47 44 60 58 C73 44 86 35 86 16 M34 104 C34 85 47 76 60 62 C73 76 86 85 86 104" fill="none" stroke="currentColor" strokeOpacity=".65" strokeWidth="4" strokeLinecap="round" />
-          <path d={`M40 23 H80 L60 ${54 - progress * 10} Z`} fill="var(--chart-1)" opacity=".9" />
-          <path d={`M60 ${66 + (1 - progress) * 10} L80 97 H40 Z`} fill="var(--chart-1)" opacity=".9" />
-          <path d="M60 56 V64" stroke="var(--chart-1)" strokeWidth="2.5" strokeLinecap="round" />
+          <g clipPath="url(#hourglass-top)">
+            <path d={`M37 22 H83 L60 ${54 - progress * 30} Z`} fill="var(--chart-1)" opacity=".9" />
+          </g>
+          <g clipPath="url(#hourglass-bottom)">
+            <path d={`M60 ${100 - progress * 25} L83 100 H37 Z`} fill="var(--chart-1)" opacity=".9" />
+          </g>
+          {running && !finished && (
+            <g fill="var(--chart-1)">
+              <path d="M59 56 L61 56 L61 70 L59 70 Z" opacity=".8">
+                <animate attributeName="opacity" values=".15;1;.15" dur=".55s" repeatCount="indefinite" />
+              </path>
+              <circle cx="60" cy="58" r="1.7">
+                <animate attributeName="cy" values="58;76;94" dur=".8s" repeatCount="indefinite" />
+                <animate attributeName="opacity" values="1;1;0" dur=".8s" repeatCount="indefinite" />
+              </circle>
+              <circle cx="57" cy="58" r="1.2">
+                <animate attributeName="cy" values="58;76;94" dur=".8s" begin=".27s" repeatCount="indefinite" />
+                <animate attributeName="opacity" values="1;1;0" dur=".8s" begin=".27s" repeatCount="indefinite" />
+              </circle>
+              <circle cx="63" cy="58" r="1.2">
+                <animate attributeName="cy" values="58;76;94" dur=".8s" begin=".54s" repeatCount="indefinite" />
+                <animate attributeName="opacity" values="1;1;0" dur=".8s" begin=".54s" repeatCount="indefinite" />
+              </circle>
+            </g>
+          )}
+          <path d="M60 56 V64" stroke="currentColor" strokeOpacity=".35" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
         <div className="text-center">
           <p className="text-3xl font-extrabold tabular-nums tracking-tight">{time}</p>
