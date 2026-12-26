@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { format, parseISO } from "date-fns"
 import {
   Area,
@@ -476,6 +476,76 @@ function CountdownWidget({ widget }: { widget: DashboardWidget }) {
             {days > 0 ? (days === 1 ? "day to go" : "days to go") : "days ago"}
           </p>
         )}
+      </div>
+    </Shell>
+  )
+}
+
+
+function HourglassWidget({ widget }: { widget: DashboardWidget }) {
+  const duration = Math.max(1, Math.min(180, widget.hourglassMinutes ?? 5)) * 60
+  const [remaining, setRemaining] = useState(duration)
+  const [deadline, setDeadline] = useState<number | null>(null)
+  const [paused, setPaused] = useState(false)
+  const progress = Math.min(1, Math.max(0, 1 - remaining / duration))
+  const running = deadline !== null
+
+  useEffect(() => {
+    if (!deadline) return
+    const tick = () => {
+      const next = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+      setRemaining(next)
+      if (next === 0) {
+        setDeadline(null)
+        setPaused(false)
+      }
+    }
+    tick()
+    const interval = window.setInterval(tick, 250)
+    return () => window.clearInterval(interval)
+  }, [deadline])
+
+  useEffect(() => {
+    if (!running && !paused) setRemaining(duration)
+  }, [duration, running, paused])
+
+  const start = () => setDeadline(Date.now() + remaining * 1000)
+  const pause = () => {
+    if (deadline) setRemaining(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)))
+    setDeadline(null)
+    setPaused(true)
+  }
+  const reset = () => {
+    setDeadline(null)
+    setPaused(false)
+    setRemaining(duration)
+  }
+  const time = `${Math.floor(remaining / 60).toString().padStart(2, "0")}:${(remaining % 60).toString().padStart(2, "0")}`
+  const finished = remaining === 0
+
+  return (
+    <Shell title={widget.title || "Hourglass"} subtitle={`${duration / 60} minute countdown`}>
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 py-3">
+        <svg viewBox="0 0 120 120" className="h-28 w-28" role="img" aria-label={`Hourglass timer ${time} remaining`}>
+          <path d="M28 14 H92 M28 106 H92 M34 16 C34 35 47 44 60 58 C73 44 86 35 86 16 M34 104 C34 85 47 76 60 62 C73 76 86 85 86 104" fill="none" stroke="currentColor" strokeOpacity=".65" strokeWidth="4" strokeLinecap="round" />
+          <path d={`M40 23 H80 L60 ${54 - progress * 10} Z`} fill="var(--chart-1)" opacity=".9" />
+          <path d={`M60 ${66 + (1 - progress) * 10} L80 97 H40 Z`} fill="var(--chart-1)" opacity=".9" />
+          <path d="M60 56 V64" stroke="var(--chart-1)" strokeWidth="2.5" strokeLinecap="round" />
+        </svg>
+        <div className="text-center">
+          <p className="text-3xl font-extrabold tabular-nums tracking-tight">{time}</p>
+          <p className="mt-1 text-[10px] font-bold tracking-widest text-muted-foreground uppercase">
+            {finished ? "Time's up" : running ? "Sand is falling" : paused ? "Paused" : "Ready"}
+          </p>
+        </div>
+        <div className="flex items-center justify-center gap-2">
+          {running ? (
+            <button type="button" onClick={pause} className="rounded-xl border border-border px-4 py-2 text-xs font-bold hover:bg-muted">Pause</button>
+          ) : (
+            <button type="button" onClick={start} disabled={finished} className="rounded-xl bg-foreground px-4 py-2 text-xs font-bold text-background transition-opacity hover:opacity-85 disabled:opacity-50">{paused ? "Resume" : "Start"}</button>
+          )}
+          <button type="button" onClick={reset} className="rounded-xl border border-border px-4 py-2 text-xs font-bold hover:bg-muted">Reset</button>
+        </div>
       </div>
     </Shell>
   )
