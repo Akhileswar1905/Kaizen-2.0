@@ -309,6 +309,13 @@ export function WidgetManager() {
               </div>
             )}
 
+            {widget.type === "hourglass" && (
+              <div className="grid gap-1.5">
+                <Label htmlFor="hourglass-minutes" className="text-xs">Duration (minutes)</Label>
+                <Input id="hourglass-minutes" type="number" min="1" max="180" value={widget.hourglassMinutes ?? 5} onChange={(event) => set({ hourglassMinutes: Math.min(180, Math.max(1, Number(event.target.value) || 1)) })} className="h-9" />
+              </div>
+            )}
+
             {widget.type === "focus" && (
               <div className="grid grid-cols-2 gap-2">
                 <div className="grid gap-1.5">
