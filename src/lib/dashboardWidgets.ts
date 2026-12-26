@@ -92,7 +92,7 @@ export function describeWidget(
   const type =
     WIDGET_TYPES.find((item) => item.type === widget.type)?.label ?? "Widget"
   if (widget.type === "note") return `${type} · ${widget.title || "Untitled"}`
-  if (widget.type === "countdown" || widget.type === "focus")
+  if (widget.type === "countdown" || widget.type === "focus" || widget.type === "hourglass")
     return `${type} · ${widget.title || "Untitled"}`
   const metricLabel =
     metrics.metric(widget.metric)?.label ?? "Missing data source"
