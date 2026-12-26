@@ -168,6 +168,7 @@ export type DashboardWidget = {
   breakMinutes?: number
   /** Play an alarm when a session ends. */
   alarmEnabled?: boolean
+  hourglassMinutes?: number
   /** Spans two columns on wide screens. */
   wide?: boolean
 }
