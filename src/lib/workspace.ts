@@ -145,7 +145,7 @@ export type WorkspaceSettings = {
   dashboard: { order: string[]; hidden: string[]; widgets?: DashboardWidget[]; clockVisibility?: { mobile: boolean; desktop: boolean }; /** Second Brain (search, capture, related, pulse, graph). On unless switched off. */ secondBrain?: boolean; /** The immersive Second Brain world, when switched on. Off (null) unless chosen. */ world?: World | null }
 }
 
-export type WidgetType = "stat" | "chart" | "meter" | "note" | "countdown" | "focus"
+export type WidgetType = "stat" | "chart" | "meter" | "note" | "countdown" | "focus" | "hourglass"
 
 export type DashboardWidget = {
   id: string
