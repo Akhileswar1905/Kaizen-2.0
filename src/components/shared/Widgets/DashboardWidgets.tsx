@@ -482,7 +482,7 @@ function CountdownWidget({ widget }: { widget: DashboardWidget }) {
 }
 
 
-function HourglassWidget({ widget }: { widget: DashboardWidget }) {
+function HourglassWidget({ widget, onChange }: { widget: DashboardWidget; onChange?: (changes: Partial<DashboardWidget>) => void }) {
   const duration = Math.max(1, Math.min(180, widget.hourglassMinutes ?? 5)) * 60
   const [remaining, setRemaining] = useState(duration)
   const [deadline, setDeadline] = useState<number | null>(null)
@@ -520,12 +520,26 @@ function HourglassWidget({ widget }: { widget: DashboardWidget }) {
     setPaused(false)
     setRemaining(duration)
   }
+  const changeDuration = (value: number) => {
+    const minutes = Math.max(1, Math.min(180, Math.round(value) || 1))
+    setDeadline(null)
+    setPaused(false)
+    setRemaining(minutes * 60)
+    onChange?.({ hourglassMinutes: minutes })
+  }
   const time = `${Math.floor(remaining / 60).toString().padStart(2, "0")}:${(remaining % 60).toString().padStart(2, "0")}`
   const finished = remaining === 0
 
   return (
     <Shell title={widget.title || "Hourglass"} subtitle={`${duration / 60} minute countdown`}>
       <div className="flex flex-1 flex-col items-center justify-center gap-3 py-3">
+        <div className="flex items-center gap-2 rounded-xl border border-border/70 bg-muted/30 px-3 py-1.5">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Duration</span>
+          <button type="button" aria-label="Decrease duration" disabled={duration <= 60} onClick={() => changeDuration(duration / 60 - 1)} className="flex h-6 w-6 items-center justify-center rounded-md border border-border text-sm hover:bg-muted disabled:opacity-40">−</button>
+          <input aria-label="Timer duration in minutes" type="number" min="1" max="180" value={duration / 60} onChange={(event) => changeDuration(Number(event.target.value))} className="w-12 bg-transparent text-center text-sm font-bold tabular-nums outline-none" />
+          <span className="text-xs text-muted-foreground">min</span>
+          <button type="button" aria-label="Increase duration" disabled={duration >= 10800} onClick={() => changeDuration(duration / 60 + 1)} className="flex h-6 w-6 items-center justify-center rounded-md border border-border text-sm hover:bg-muted disabled:opacity-40">+</button>
+        </div>
         <svg viewBox="0 0 120 120" className="h-28 w-28 overflow-visible" role="img" aria-label={`Hourglass timer ${time} remaining`}>
           <defs>
             <clipPath id="hourglass-top">
@@ -611,6 +625,6 @@ export function WidgetCard({
     case "focus":
       return <FocusSessionWidget widget={widget} />
     case "hourglass":
-      return <HourglassWidget widget={widget} />
+      return <HourglassWidget widget={widget} onChange={onChange} />
   }
 }
